@@ -27,6 +27,7 @@ export interface DeliveryZone {
 }
 
 export interface DeliveryRulesConfig {
+  useZonePricing?: true;
   freeDeliveryEnabled: boolean;
   freeDeliveryMinAmount: number; // ej: 600
   zones: DeliveryZone[];

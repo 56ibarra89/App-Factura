@@ -31,6 +31,7 @@ export const paymentMethodsGateway = {
   metrics(startDate: Date, endDate: Date): Promise<PaymentMetrics> {
     return apiClient(
       `/orders/payments/metrics?startDate=${encodeURIComponent(startDate.toISOString())}&endDate=${encodeURIComponent(endDate.toISOString())}`,
+      { timeoutMs: 75_000 },
     );
   },
 };

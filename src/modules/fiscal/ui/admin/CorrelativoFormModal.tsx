@@ -130,6 +130,16 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
       );
       return;
     }
+    if (
+      initialData?.id &&
+      typeof initialData.currentNumber === "number" &&
+      currentNumber < initialData.currentNumber
+    ) {
+      setErrorMessage(
+        "El número actual no puede retroceder respecto al consecutivo ya alcanzado.",
+      );
+      return;
+    }
     if (!issueDateStr || !expirationDateStr) {
       setErrorMessage(
         "Selecciona la fecha de aprobación y la fecha de vencimiento.",
@@ -146,11 +156,51 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
     setErrorMessage(null);
     setSaving(true);
     try {
-      await onSave({
-        ...formData,
-        issueDate: fromManaguaDateInput(issueDateStr),
-        expirationDate: fromManaguaDateInput(expirationDateStr),
-      });
+      const nextIssueDate = fromManaguaDateInput(issueDateStr);
+      const nextExpirationDate = fromManaguaDateInput(expirationDateStr);
+
+      if (initialData?.id) {
+        const diffPayload: Partial<Correlativo> = {};
+        if (formData.documentType !== initialData.documentType) {
+          diffPayload.documentType = formData.documentType;
+        }
+        if (
+          (formData.resolutionNumber ?? "").trim() !==
+          (initialData.resolutionNumber ?? "").trim()
+        ) {
+          diffPayload.resolutionNumber = formData.resolutionNumber?.trim();
+        }
+        if ((formData.prefix ?? "") !== (initialData.prefix ?? "")) {
+          diffPayload.prefix = formData.prefix ?? "";
+        }
+        if (startNumber !== initialData.startNumber) {
+          diffPayload.startNumber = startNumber;
+        }
+        if (endNumber !== initialData.endNumber) {
+          diffPayload.endNumber = endNumber;
+        }
+        if (currentNumber !== initialData.currentNumber) {
+          diffPayload.currentNumber = currentNumber;
+        }
+        if (issueDateStr !== toManaguaDateInput(initialData.issueDate)) {
+          diffPayload.issueDate = nextIssueDate;
+        }
+        if (
+          expirationDateStr !== toManaguaDateInput(initialData.expirationDate)
+        ) {
+          diffPayload.expirationDate = nextExpirationDate;
+        }
+        if (formData.status !== initialData.status) {
+          diffPayload.status = formData.status;
+        }
+        await onSave(diffPayload);
+      } else {
+        await onSave({
+          ...formData,
+          issueDate: nextIssueDate,
+          expirationDate: nextExpirationDate,
+        });
+      }
       onClose();
     } catch (error) {
       const msg =

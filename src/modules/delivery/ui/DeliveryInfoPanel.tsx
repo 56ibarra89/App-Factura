@@ -396,8 +396,7 @@ export default function DeliveryInfoPanel({
               );
             })
           ) : (
-            // Fallback a precios rápidos
-            quickPrices.map((val, idx) => {
+            !deliveryRules?.useZonePricing && quickPrices.map((val, idx) => {
               const hasVal = val && val.trim() !== "";
               return (
                 <Button

@@ -24,7 +24,7 @@ import {
   getSelectedKitchenId,
   setSelectedKitchenId as saveSelectedKitchenId,
 } from "../api/selectedKitchenPreference";
-import { InvoiceCancellationDialogs } from "../../invoices";
+import { InvoiceCancellationDialogs } from "../ui/InvoiceCancellationDialogs";
 import {
   DEFAULT_VOID_WASTE_POLICY_CONFIG,
   voidWastePolicyGateway,

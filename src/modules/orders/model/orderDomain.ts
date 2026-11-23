@@ -45,6 +45,7 @@ export function createOrder(
   },
 ): Order {
   const {
+    id,
     items,
     total,
     username,
@@ -82,7 +83,7 @@ export function createOrder(
   const isDelivery = orderType === "delivery";
 
   const baseOrder: Order = {
-    id: `ORD-${nowMs}`,
+    id: id?.trim() || `ORD-${nowMs}`,
     items: [...items],
     subTotal,
     discountAmount,
@@ -231,8 +232,12 @@ export const orderMutations = {
           );
 
           let globalStatus = order.status;
+          const isConfirmedDelivery =
+            isDelivery &&
+            (order.status === "delivered" || Boolean(order.deliveredAt));
           if (globalStatus !== "paid" && globalStatus !== "cancelled") {
-            if (allDelivered) globalStatus = isDelivery ? "ready" : "delivered";
+            if (isConfirmedDelivery) globalStatus = "delivered";
+            else if (allDelivered) globalStatus = isDelivery ? "ready" : "delivered";
             else if (allReadyOrDelivered) globalStatus = "ready";
             else if (anyPreparingOrReady) globalStatus = "preparing";
             else globalStatus = "pending";

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { ApiClientError } from "../../../shared/api";
 import {
   Dialog,
@@ -33,7 +33,6 @@ import type { DeliveryDriver } from "../model/delivery.types";
 import {
   statusLabels,
   statusColors,
-  ordersGateway,
   getOrderPaymentDetails,
   type Order,
   type OrderPaymentDetail,
@@ -44,6 +43,8 @@ import {
   type DeliveryGateway,
 } from "../api/deliveryGateway";
 import { apiClient } from "../../../shared/api";
+import { getBusinessDateString } from "../../../shared/format";
+import { isDeliveryVisibleOnDate } from "../model/driverDeliveryDay";
 import { PaymentConfirmationDialog } from "./PaymentConfirmationDialog";
 
 interface DriverDeliveriesModalProps {
@@ -89,6 +90,9 @@ export default function DriverDeliveriesModal({
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [payingOrder, setPayingOrder] = useState<Order | null>(null);
+  const [businessDate, setBusinessDate] = useState(() => getBusinessDateString());
+  const ordersRequestRef = useRef(0);
+  const activeDriverIdRef = useRef<string | null>(null);
 
   const fetchDrivers = useCallback(async () => {
     setLoadingDrivers(true);
@@ -98,8 +102,10 @@ export default function DriverDeliveriesModal({
       const listToUse = motorizados.length > 0 ? motorizados : usersList;
       setDrivers(listToUse);
       if (listToUse.length > 0) {
+        activeDriverIdRef.current = listToUse[0].id;
         setSelectedDriverId(listToUse[0].id);
       } else {
+        activeDriverIdRef.current = null;
         setSelectedDriverId(null);
       }
     } catch (e) {
@@ -111,51 +117,64 @@ export default function DriverDeliveriesModal({
   }, []);
 
   const fetchOrders = useCallback(async (driverId: string) => {
+    const requestId = ++ordersRequestRef.current;
+    activeDriverIdRef.current = driverId;
     setLoadingOrders(true);
     setErrorMessage(null);
     try {
-      const [data, currentOrders] = await Promise.all([
-        gateway.getDriverOrdersToday(driverId),
-        ordersGateway.listCurrent(),
-      ]);
-      const orderMap = new Map<string, Order>();
-      data.forEach((o) => orderMap.set(o.id, o));
-      currentOrders.forEach((o) => {
-        if (
-          o.orderType === "delivery" &&
-          (o.driverId === driverId || !o.driverId)
-        ) {
-          orderMap.set(o.id, o);
-        }
-      });
-      const combined = Array.from(orderMap.values());
-      combined.sort(
-        (a, b) =>
-          new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-      );
-      setOrders(combined);
+      const data = await gateway.getDriverOrdersToday(driverId, businessDate);
+      if (
+        requestId !== ordersRequestRef.current ||
+        activeDriverIdRef.current !== driverId
+      ) {
+        return;
+      }
+      setOrders(data.filter((order) => order.driverId === driverId));
     } catch (e) {
+      if (
+        requestId !== ordersRequestRef.current ||
+        activeDriverIdRef.current !== driverId
+      ) {
+        return;
+      }
       console.error(e);
+      setOrders([]);
       setErrorMessage("No se pudieron cargar las entregas del motorizado.");
     } finally {
-      setLoadingOrders(false);
+      if (
+        requestId === ordersRequestRef.current &&
+        activeDriverIdRef.current === driverId
+      ) {
+        setLoadingOrders(false);
+      }
     }
-  }, [gateway]);
+  }, [businessDate, gateway]);
+
+  useEffect(() => {
+    if (!open) return;
+    const updateBusinessDate = () => setBusinessDate(getBusinessDateString());
+    updateBusinessDate();
+    const timer = window.setInterval(updateBusinessDate, 30_000);
+    return () => window.clearInterval(timer);
+  }, [open]);
 
   useEffect(() => {
     if (open) {
       void fetchDrivers();
     } else {
+      ordersRequestRef.current += 1;
+      activeDriverIdRef.current = null;
       setSelectedDriverId(null);
       setOrders([]);
     }
   }, [open, fetchDrivers]);
 
   useEffect(() => {
-    if (selectedDriverId) {
+    if (open && selectedDriverId) {
+      setOrders([]);
       void fetchOrders(selectedDriverId);
     }
-  }, [selectedDriverId, fetchOrders]);
+  }, [open, selectedDriverId, fetchOrders]);
 
   const handleMarkAsPaid = async (
     payments: OrderPaymentDetail[],
@@ -254,7 +273,8 @@ export default function DriverDeliveriesModal({
     );
   };
 
-  const completedOrders = orders.filter((o) => o.status === "paid");
+  const visibleOrders = orders.filter((order) => isDeliveryVisibleOnDate(order, businessDate));
+  const completedOrders = visibleOrders.filter((order) => order.status === "paid");
   const totalRevenue = completedOrders.reduce((acc, o) => acc + o.total, 0);
   const totalCashCollected = completedOrders.reduce(
     (total, order) =>
@@ -323,7 +343,7 @@ export default function DriverDeliveriesModal({
           {selectedDriverId ? (
             <>
               <Typography variant="h6" gutterBottom fontWeight="bold">
-                Entregas Asignadas Hoy
+                Entregas pendientes y cobros de hoy
               </Typography>
               <Box sx={{ flex: 1, overflowY: "auto", mb: 2 }}>
                 {loadingOrders ? (
@@ -346,14 +366,14 @@ export default function DriverDeliveriesModal({
                         </TableRow>
                       </TableHead>
                       <TableBody>
-                        {orders.length === 0 ? (
+                        {visibleOrders.length === 0 ? (
                           <TableRow>
                             <TableCell colSpan={8} align="center" sx={{ py: 4 }}>
                               No hay entregas para mostrar.
                             </TableCell>
                           </TableRow>
                         ) : (
-                          orders.map((order) => {
+                          visibleOrders.map((order) => {
                             const deliveryInfo = getOrderDeliveryInfo(order);
                             return (
                               <TableRow key={order.id}>

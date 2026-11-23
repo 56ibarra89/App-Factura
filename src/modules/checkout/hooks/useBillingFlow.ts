@@ -4,9 +4,12 @@ import type { CheckoutFormValues } from "../model/checkout.types";
 import type { Order, OrderCreationResult } from "../../orders";
 import { receiptPrinter, type ReceiptPrinter } from "../../../shared/printing";
 import { printerDispatcherService } from "../../devices";
+import { ApiClientError, getApiBaseUrl } from "../../../shared/api";
+import { localStore } from "../../../shared/storage";
 import type { RunExclusiveAction } from "./useExclusiveAction";
 
 interface UseBillingFlowOptions {
+  username: string;
   tableId: string | null;
   isCheckoutMode: boolean;
   isPreviewOpen: boolean;
@@ -36,6 +39,7 @@ type PendingPrint = OrderCreationResult & {
 };
 
 export function useBillingFlow({
+  username,
   tableId,
   isCheckoutMode,
   isPreviewOpen,
@@ -158,13 +162,35 @@ export function useBillingFlow({
           return;
         }
 
-        const createdOrder = await confirmInvoice({
-          ...form,
-          driverId: form.driverId || deliveryDriverId,
-        });
+        const attemptKey = `checkout:attempt:${getApiBaseUrl()}:${username}`;
+        const attemptOrderId = localStore.getItem(attemptKey) ??
+          `ORD-${crypto.randomUUID()}`;
+        localStore.setItem(attemptKey, attemptOrderId);
+
+        let createdOrder: OrderCreationResult;
+        try {
+          createdOrder = await confirmInvoice({
+            ...form,
+            attemptOrderId,
+            driverId: form.driverId || deliveryDriverId,
+          });
+        } catch (error) {
+          if (
+            error instanceof ApiClientError &&
+            error.status === 409 &&
+            error.code === "CHECKOUT_ATTEMPT_ALREADY_RECORDED" &&
+            localStore.getItem(attemptKey) === attemptOrderId
+          ) {
+            localStore.removeItem(attemptKey);
+          }
+          throw error;
+        }
         const isPendingDelivery = form.orderType === "delivery";
         if (!isPendingDelivery && !createdOrder.invoiceNumber) {
           throw new Error("El backend no devolvió un número de factura.");
+        }
+        if (localStore.getItem(attemptKey) === attemptOrderId) {
+          localStore.removeItem(attemptKey);
         }
         pendingPrintRef.current = {
           ...createdOrder,
@@ -192,6 +218,7 @@ export function useBillingFlow({
       runExclusive,
       saveTableOrder,
       tableId,
+      username,
     ],
   );
 

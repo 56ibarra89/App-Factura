@@ -13,6 +13,7 @@ import { ShiftHistoryFilters } from "../ui/ShiftHistoryFilters";
 import { ShiftHistoryTable } from "../ui/ShiftHistoryTable";
 import { ShiftDetailDialog } from "../ui/ShiftDetailDialog";
 import { ShiftDenominationViewDialog } from "../ui/ShiftDenominationViewDialog";
+import { getShiftDifference } from "../model/shiftAuditDomain";
 
 export default function ShiftHistoryPage() {
   const navigate = useNavigate();
@@ -29,7 +30,7 @@ export default function ShiftHistoryPage() {
 
   const [selectedShift, setSelectedShift] = useState<Shift | null>(null);
   const [viewingDenominations, setViewingDenominations] = useState<
-    CashDenominationCount[] | null
+    { entries: CashDenominationCount[]; currency: "NIO" | "USD" } | null
   >(null);
   const [printShift, setPrintShift] = useState<Shift | null>(null);
   const [printError, setPrintError] = useState<string | null>(null);
@@ -57,8 +58,7 @@ export default function ShiftHistoryPage() {
     return shifts.filter((shift) => {
       const { fullName, role } = getUserInfo(shift.cashierName);
       const isClosed = shift.status === "closed";
-      const totalDiff = shift.totalDifference ?? shift.cashDifference ?? 0;
-      const hasDiscrepancy = isClosed && Math.abs(totalDiff) >= 0.01;
+      const hasDiscrepancy = isClosed && !getShiftDifference(shift).isBalanced;
 
       if (modalidadFilter === "HANDOVER" && shift.closeType !== "HANDOVER") {
         return false;
@@ -275,14 +275,15 @@ export default function ShiftHistoryPage() {
         shift={selectedShift}
         onClose={() => setSelectedShift(null)}
         onPrint={handleDirectPrint}
-        onOpenDenominations={setViewingDenominations}
+        onOpenDenominations={(entries, currency) => setViewingDenominations({ entries, currency })}
       />
 
       {/* DIÁLOGO CONTEO DENOMINACIONES (ui/ShiftDenominationViewDialog) */}
       <ShiftDenominationViewDialog
         open={Boolean(viewingDenominations)}
         onClose={() => setViewingDenominations(null)}
-        denominations={viewingDenominations}
+        denominations={viewingDenominations?.entries ?? null}
+        currency={viewingDenominations?.currency}
       />
 
       {/* TICKET OCULTO PARA IMPRESIÓN FÍSICA DIRECTA */}

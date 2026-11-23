@@ -16,14 +16,17 @@ interface Props {
   open: boolean;
   onClose: () => void;
   denominations: CashDenominationCount[] | null;
+  currency?: "NIO" | "USD";
 }
 
 export function ShiftDenominationViewDialog({
   open,
   onClose,
   denominations,
+  currency = "NIO",
 }: Props) {
   if (!denominations) return null;
+  const symbol = currency === "USD" ? "US$" : "C$";
 
   const total = denominations.reduce(
     (acc, d) => acc + d.denomination * d.quantity,
@@ -41,7 +44,7 @@ export function ShiftDenominationViewDialog({
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         <CalculateIcon color="primary" />
         <Typography variant="h6" fontWeight="bold">
-          Denominaciones de Efectivo
+          Denominaciones en {currency === "USD" ? "dólares" : "córdobas"}
         </Typography>
       </DialogTitle>
       <DialogContent dividers>
@@ -64,13 +67,13 @@ export function ShiftDenominationViewDialog({
                 }}
               >
                 <Typography variant="body2" fontWeight="bold">
-                  C${d.denomination}
+                  {symbol}{d.denomination}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
                   x {d.quantity}
                 </Typography>
                 <Typography variant="body2" fontWeight="bold" color="primary.main">
-                  C${(d.denomination * d.quantity).toFixed(2)}
+                  {symbol}{(d.denomination * d.quantity).toFixed(2)}
                 </Typography>
               </Box>
             ))}
@@ -81,7 +84,7 @@ export function ShiftDenominationViewDialog({
             Total Conteo:
           </Typography>
           <Typography variant="h6" fontWeight="bold" color="primary.main">
-            C${total.toFixed(2)}
+            {symbol}{total.toFixed(2)}
           </Typography>
         </Box>
       </DialogContent>

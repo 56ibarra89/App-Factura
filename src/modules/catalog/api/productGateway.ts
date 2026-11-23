@@ -9,7 +9,6 @@ export interface ProductPayload {
   hasMultipleSizes: boolean;
   prices: Product["prices"];
   isCombo?: boolean;
-  comboPrice?: number;
   comboGroups?: Product["comboGroups"];
 }
 
@@ -28,7 +27,7 @@ export interface CategoryExtraPayload {
 }
 
 export interface ProductGateway {
-  listCategories(): Promise<Category[]>;
+  listCategories(signal?: AbortSignal): Promise<Category[]>;
   createProduct(payload: ProductPayload): Promise<void>;
   updateProduct(id: string, payload: ProductPayload): Promise<void>;
   deleteProduct(id: string): Promise<void>;
@@ -41,7 +40,24 @@ export interface ProductGateway {
 }
 
 export const productGateway: ProductGateway = {
-  listCategories: () => apiClient("/products/categories"),
+  listCategories: (signal) =>
+    apiClient("/products/categories?includeProductExtras=false", {
+      signal,
+      validateResponse: (value) => {
+        if (!Array.isArray(value) || !value.every((category) =>
+          typeof category?.label === "string" &&
+          Array.isArray(category.items) &&
+          category.items.every((product: Product | undefined) =>
+            typeof product?.name === "string" && hasValidPrices(product.prices) &&
+            (product.extras === undefined || hasValidExtras(product.extras)),
+          ) &&
+          (category.extras === undefined || hasValidExtras(category.extras))
+        )) {
+          throw new Error("El catálogo devuelto por el servidor no es válido.");
+        }
+        return value;
+      },
+    }),
 
   async createProduct(payload) {
     await apiClient("/products", {
@@ -97,3 +113,15 @@ export const productGateway: ProductGateway = {
     await apiClient(`/products/categories/${categoryId}/extras/${extraId}`, { method: "DELETE" });
   },
 };
+
+function hasValidPrices(value: unknown): boolean {
+  return Array.isArray(value) && value.every((price) =>
+    typeof price?.size === "string" && Number.isFinite(price.price),
+  );
+}
+
+function hasValidExtras(value: unknown): boolean {
+  return Array.isArray(value) && value.every((extra) =>
+    typeof extra?.name === "string" && hasValidPrices(extra.prices),
+  );
+}

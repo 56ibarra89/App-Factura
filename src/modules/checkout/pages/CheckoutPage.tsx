@@ -110,6 +110,7 @@ const CheckoutPage = () => {
 
   const { runExclusive } = useExclusiveAction();
   const billing = useBillingFlow({
+    username,
     tableId,
     isCheckoutMode,
     isPreviewOpen: previewOpen,
@@ -229,9 +230,14 @@ const CheckoutPage = () => {
         kitchen={{
           confirmOpen: kitchen.isConfirmOpen,
           successOpen: kitchen.isSuccessOpen,
+          printWarning: kitchen.printWarning,
+          pendingPrintJobId: kitchen.pendingPrintJobId,
+          retryingPrint: kitchen.isRetryingPrint,
           cancel: kitchen.cancelDispatch,
           confirm: kitchen.confirmDispatch,
           closeSuccess: kitchen.closeSuccess,
+          closePrintWarning: kitchen.closePrintWarning,
+          retryPrint: kitchen.retryPendingPrint,
         }}
         certificate={{
           open: certificateOpen,

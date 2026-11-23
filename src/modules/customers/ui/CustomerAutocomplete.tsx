@@ -15,38 +15,40 @@ import { useCustomerSearch } from "../hooks/useCustomerSearch";
 interface CustomerAutocompleteProps {
   value: string;
   onChange: (value: string) => void;
-  onCustomerSelect: (customer: Customer | null) => void;
+  onCustomerSelect: (customer: Customer) => void;
+  canSearch?: boolean;
 }
 
 export default function CustomerAutocomplete({
   value,
   onChange,
   onCustomerSelect,
+  canSearch = true,
 }: CustomerAutocompleteProps) {
-  const { suggestions, loading, search } = useCustomerSearch();
+  const { suggestions, loading, search, clearSuggestions } = useCustomerSearch();
 
   return (
     <Autocomplete
       freeSolo
-      options={suggestions}
+      options={canSearch ? suggestions : []}
       getOptionLabel={(opt) => (typeof opt === "string" ? opt : opt.name)}
+      getOptionKey={(option) => (typeof option === "string" ? option : option.id)}
       inputValue={value}
       filterOptions={(x) => x}
-      onInputChange={(_e, newValue) => {
-        onChange(newValue);
-        search(newValue);
-        if (!newValue) onCustomerSelect(null);
+      onInputChange={(_e, newValue, reason) => {
+        if (reason === "input" || reason === "clear" || !newValue.trim()) {
+          onChange(newValue);
+          if (canSearch) search(newValue);
+        }
       }}
       onChange={(_e, selected) => {
+        clearSuggestions();
         if (typeof selected === "string") {
           onChange(selected);
-          onCustomerSelect(null);
         } else if (selected) {
-          onChange(selected.name);
           onCustomerSelect(selected);
         } else {
           onChange("");
-          onCustomerSelect(null);
         }
       }}
       loading={loading}

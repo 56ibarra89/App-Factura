@@ -47,8 +47,14 @@ export interface OrderCommands {
   ): Promise<string | void>;
   markAsSentToKitchen(orderId: string): Promise<void>;
   markAsSentToKitchenByTable(tableId: string): Promise<OrderItem[] | undefined>;
-  moveOrder(sourceTableId: string, destinationTableId: string | string[]): void;
-  unirMesas(sourceTableId: string, destinationTableId: string | string[]): void;
+  moveOrder(
+    sourceTableId: string,
+    destinationTableId: string | string[],
+  ): Promise<void> | void;
+  unirMesas(
+    sourceTableId: string,
+    destinationTableId: string | string[],
+  ): Promise<void> | void;
   assignOrderWaiter(orderId: string, waiterId: string): Promise<void>;
 }
 

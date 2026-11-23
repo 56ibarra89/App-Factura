@@ -63,6 +63,7 @@ export interface CashExpense {
 }
 
 export interface CreateCashExpenseDto {
+  id?: string;
   amount: number;
   category: CashExpenseCategory;
   reason: string;

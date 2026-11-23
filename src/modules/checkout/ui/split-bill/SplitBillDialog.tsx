@@ -58,7 +58,11 @@ function SplitBillDialogContent({
     discountAmount: order.discountAmount,
     taxAmount: order.taxAmount,
   });
-  const { completeCheckout, mode, setMode } = splitBill;
+  const { completeCheckout, mode, prepareCheckout, setMode } = splitBill;
+  const handleCheckout = (selection: SplitBillCheckoutSelection) => {
+    prepareCheckout(selection);
+    onCheckout(selection);
+  };
   const appliedCompletion = useRef<SplitBillCheckoutSelection | null>(
     completedSelection ?? null,
   );
@@ -117,6 +121,7 @@ function SplitBillDialogContent({
         <SplitByItemsPanel
           accounts={splitBill.accounts}
           accountTotals={splitBill.itemAccountTotals}
+          checkoutSelection={splitBill.itemCheckoutSelection}
           activeAccountId={splitBill.activeAccountId}
           unassignedItems={splitBill.unassignedItems}
           unassignedTotal={splitBill.unassignedTotal}
@@ -125,7 +130,7 @@ function SplitBillDialogContent({
           onRemoveAccount={splitBill.removeAccount}
           onAssignItem={splitBill.assignItem}
           onUnassignItem={splitBill.unassignItem}
-          onCheckout={onCheckout}
+          onCheckout={handleCheckout}
         />
       )}
 
@@ -134,7 +139,7 @@ function SplitBillDialogContent({
           peopleCount={splitBill.equalPeopleCount}
           accounts={splitBill.equalAccounts}
           onPeopleCountChange={splitBill.setEqualPeopleCount}
-          onCheckout={onCheckout}
+          onCheckout={handleCheckout}
         />
       )}
 
@@ -147,7 +152,7 @@ function SplitBillDialogContent({
           onAddAccount={splitBill.addAccount}
           onRemoveAccount={splitBill.removeAccount}
           onAmountChange={splitBill.setCustomAmount}
-          onCheckout={onCheckout}
+          onCheckout={handleCheckout}
         />
       )}
     </>

@@ -12,6 +12,7 @@ export interface PackagingItem {
 }
 
 export interface CheckoutFormValues {
+  attemptOrderId?: string;
   paymentMethod: PaymentMethod;
   splitAmounts?: SplitPaymentAmounts;
   payments: OrderPaymentDetail[];

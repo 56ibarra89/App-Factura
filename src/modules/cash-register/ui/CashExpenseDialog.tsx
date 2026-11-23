@@ -71,6 +71,8 @@ export default function CashExpenseDialog({
   const [printedExpense, setPrintedExpense] = useState<CashExpense | null>(null);
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const isMountedRef = useRef(true);
+  const attemptIdRef = useRef<string>();
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -150,6 +152,7 @@ export default function CashExpenseDialog({
   }, [isValidAmount, numAmount, policy.requireVoucherAlways, isVoucherRequired]);
 
   const resetForm = () => {
+    attemptIdRef.current = undefined;
     setAmount("");
     setCategory("OTROS");
     setReason("");
@@ -166,11 +169,15 @@ export default function CashExpenseDialog({
   };
 
   const executeExpenseCreation = async (authorizationPin?: string) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setLoading(true);
     setError("");
 
     try {
+      attemptIdRef.current ??= crypto.randomUUID();
       const created = await cashExpenseGateway.createExpense({
+        id: attemptIdRef.current,
         amount: numAmount,
         category,
         reason: reason.trim(),
@@ -215,13 +222,14 @@ export default function CashExpenseDialog({
           : "No se pudo registrar el gasto de caja.";
       setError(errorMsg);
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
-    if (policyLoading || !configured || policyError) { e.preventDefault(); return; }
     e.preventDefault();
+    if (submittingRef.current || policyLoading || !configured || policyError) return;
 
     if (!isValidAmount) {
       setError("Por favor ingresa un monto válido mayor a 0.");
@@ -274,7 +282,9 @@ export default function CashExpenseDialog({
     <>
       <Dialog
         open={open}
-        onClose={handleClose}
+        onClose={() => {
+          if (!submittingRef.current) handleClose();
+        }}
         maxWidth="sm"
         fullWidth
         PaperProps={{
@@ -340,6 +350,7 @@ export default function CashExpenseDialog({
                 type="number"
                 fullWidth
                 required
+                disabled={loading}
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
@@ -363,6 +374,7 @@ export default function CashExpenseDialog({
                 <InputLabel id="category-select-label">Categoría del Gasto</InputLabel>
                 <Select
                   labelId="category-select-label"
+                  disabled={loading}
                   value={category}
                   label="Categoría del Gasto"
                   onChange={(e) => setCategory(e.target.value as CashExpenseCategory)}
@@ -421,6 +433,7 @@ export default function CashExpenseDialog({
                 label="Motivo o Justificación"
                 fullWidth
                 required
+                disabled={loading}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Ej. Pago de recibo de energía eléctrica del local"
@@ -437,6 +450,7 @@ export default function CashExpenseDialog({
                 }
                 fullWidth
                 required={voucherNeeded}
+                disabled={loading}
                 error={voucherNeeded && !voucherNumber.trim() && Boolean(amount)}
                 value={voucherNumber}
                 onChange={(e) => setVoucherNumber(e.target.value)}
@@ -452,6 +466,7 @@ export default function CashExpenseDialog({
               <TextField
                 label="Notas Adicionales (Opcional)"
                 fullWidth
+                disabled={loading}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Detalles complementarios..."

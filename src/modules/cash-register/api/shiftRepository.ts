@@ -1,7 +1,10 @@
 import type {
   CloseShiftData,
+  CashDenominationCount,
   OpenShiftData,
   Shift,
+  ShiftCashByCurrency,
+  ShiftCloseCount,
   ShiftClosePreview,
 } from "../model/cash-register.types";
 import type { CashExpense } from "../model/cash-expense.types";
@@ -12,7 +15,7 @@ export interface IShiftRepository {
   closeShift(id: string, data: CloseShiftData): Promise<Shift>;
   getClosePreview(
     id: string,
-    counted?: { cash?: number; card?: number; app?: number } | number,
+    counted?: ShiftCloseCount | number,
     closeType?: "HANDOVER" | "END_OF_DAY",
   ): Promise<ShiftClosePreview>;
   getAll(): Promise<Shift[]>;
@@ -101,6 +104,8 @@ class ShiftRepository implements IShiftRepository {
       authorizedByName: backendShift.authorizedBySnapshotName,
       authorizedByRole: backendShift.authorizedByRole,
       denominationBreakdown: backendShift.denominationBreakdown,
+      usdDenominationBreakdown: backendShift.usdDenominationBreakdown,
+      cashByCurrency: backendShift.cashByCurrency,
       paymentBreakdown: backendShift.paymentBreakdown,
       totalPaymentCommission:
         backendShift.totalPaymentCommission === undefined ||
@@ -142,7 +147,7 @@ class ShiftRepository implements IShiftRepository {
 
   async getClosePreview(
     id: string,
-    counted?: { cash?: number; card?: number; app?: number } | number,
+    counted?: ShiftCloseCount | number,
     closeType?: "HANDOVER" | "END_OF_DAY",
   ): Promise<ShiftClosePreview> {
     const params = new URLSearchParams();
@@ -151,6 +156,8 @@ class ShiftRepository implements IShiftRepository {
     } else if (counted) {
       if (counted.cash !== undefined)
         params.set("countedCash", counted.cash.toFixed(2));
+      if (counted.usd !== undefined)
+        params.set("countedUsd", counted.usd.toFixed(2));
       if (counted.card !== undefined)
         params.set("countedCard", counted.card.toFixed(2));
       if (counted.app !== undefined)
@@ -160,7 +167,22 @@ class ShiftRepository implements IShiftRepository {
       params.set("closeType", closeType);
     }
     const query = params.toString() ? `?${params.toString()}` : "";
-    return apiClient(`/shifts/${id}/close-preview${query}`);
+    return apiClient(`/shifts/${id}/close-preview${query}`, {
+      validateResponse(value): ShiftClosePreview {
+        const preview = value as Partial<ShiftClosePreview> | null;
+        if (
+          !preview || preview.shiftId !== id || typeof preview.canClose !== "boolean" ||
+          typeof preview.discrepancyThreshold !== "number" ||
+          !Array.isArray(preview.blockingOrders) || !Array.isArray(preview.blockingTables) ||
+          (preview.requiresUsdCount !== undefined && typeof preview.requiresUsdCount !== "boolean") ||
+          (preview.incompleteUsdHistory !== undefined && typeof preview.incompleteUsdHistory !== "boolean") ||
+          (preview.requiresAuthorization !== undefined && typeof preview.requiresAuthorization !== "boolean")
+        ) {
+          throw new Error("La validación previa al cierre devolvió datos incompletos.");
+        }
+        return preview as ShiftClosePreview;
+      },
+    });
   }
 
   async getAll(): Promise<Shift[]> {
@@ -182,7 +204,7 @@ class ShiftRepository implements IShiftRepository {
       return null;
     } catch (error) {
       console.error("Error obteniendo turno activo global:", error);
-      return null;
+      throw error;
     }
   }
 
@@ -200,7 +222,7 @@ class ShiftRepository implements IShiftRepository {
       return userShift || null;
     } catch (error) {
       console.error("Error obteniendo turno activo del backend:", error);
-      return null;
+      throw error;
     }
   }
 }
@@ -230,10 +252,9 @@ interface BackendShift {
   authorizedById?: string;
   authorizedBySnapshotName?: string;
   authorizedByRole?: string;
-  denominationBreakdown?: Array<{
-    denomination: number;
-    quantity: number;
-  }>;
+  denominationBreakdown?: CashDenominationCount[];
+  usdDenominationBreakdown?: CashDenominationCount[];
+  cashByCurrency?: ShiftCashByCurrency;
   paymentBreakdown?: Array<{
     methodId: string;
     name: string;

@@ -1,5 +1,6 @@
 import {
   Alert,
+  Box,
   Button,
   Dialog,
   DialogActions,
@@ -11,6 +12,7 @@ import {
   Switch,
   FormControlLabel,
   TextField,
+  Typography,
 } from "@mui/material";
 import type { OrderItem } from "../../orders";
 import type { CheckoutFormValues } from "../model/checkout.types";
@@ -108,6 +110,7 @@ export default function FacturaPreviewDialog({
     isPrintRetry,
     onConfirm,
   });
+  const checkoutBusy = checkout.isSubmitting || checkout.isSavingCustomer;
   const supplementalCart = buildSupplementalCartItems(
     checkout.packagingItems,
     checkout.orderType === "delivery" ? checkout.deliveryCost : undefined,
@@ -122,7 +125,7 @@ export default function FacturaPreviewDialog({
     <>
       <Dialog
         open={open}
-        onClose={checkout.isSubmitting ? undefined : onClose}
+        onClose={checkoutBusy ? undefined : onClose}
         maxWidth="sm"
         fullWidth
         disableRestoreFocus={disableRestoreFocus}
@@ -163,35 +166,60 @@ export default function FacturaPreviewDialog({
           {!isTableMode && (
             <>
               <Divider sx={{ my: 2 }} />
-              <CustomerDeliverySection
-                customerName={checkout.customerName}
-                onCustomerNameChange={checkout.setCustomerName}
-                customerPhone={checkout.customerPhone}
-                onCustomerPhoneChange={checkout.setCustomerPhone}
-                onCustomerSelect={checkout.handleCustomerSelect}
-                savedPhones={checkout.savedPhones}
-                orderType={checkout.orderType}
-                onOrderTypeChange={checkout.setOrderType}
-                lockOrderType={lockOrderType}
-                hideDeliveryOption={hideDeliveryOption}
-                customerAddress={checkout.customerAddress}
-                onCustomerAddressChange={checkout.setCustomerAddress}
-                savedAddresses={checkout.savedAddresses}
-                drivers={checkout.drivers}
-                driverStats={checkout.driverStats}
-                selectedDriverId={checkout.selectedDriverId}
-                onDriverChange={checkout.setSelectedDriverId}
-                deliveryCost={checkout.deliveryCost}
-                onDeliveryCostChange={checkout.setDeliveryCost}
-                deliveryPrices={checkout.deliveryPrices}
-                subTotal={checkout.deliveryPromotionSubtotal}
-                selectedZone={checkout.selectedZone}
-                onZoneChange={checkout.setSelectedZone}
-                activeZones={checkout.activeZones}
-                deliveryRules={checkout.deliveryRules}
-                isFreeDelivery={checkout.isFreeDelivery}
-                manualDelivery={checkout.hasManualDelivery}
-              />
+              <Box
+                component="fieldset"
+                disabled={checkoutBusy || isPrintRetry}
+                sx={{ minWidth: 0, m: 0, p: 0, border: 0 }}
+              >
+                <CustomerDeliverySection
+                  customerName={checkout.customerName}
+                  onCustomerNameChange={checkout.setCustomerName}
+                  customerPhone={checkout.customerPhone}
+                  onCustomerPhoneChange={checkout.setCustomerPhone}
+                  onCustomerSelect={checkout.handleCustomerSelect}
+                  canSearchCustomers={checkout.canReadCustomers}
+                  savedPhones={checkout.savedPhones}
+                  orderType={checkout.orderType}
+                  onOrderTypeChange={checkout.setOrderType}
+                  lockOrderType={lockOrderType}
+                  hideDeliveryOption={hideDeliveryOption}
+                  customerAddress={checkout.customerAddress}
+                  onCustomerAddressChange={checkout.setCustomerAddress}
+                  savedAddresses={checkout.savedAddresses}
+                  drivers={checkout.drivers}
+                  driverStats={checkout.driverStats}
+                  selectedDriverId={checkout.selectedDriverId}
+                  onDriverChange={checkout.setSelectedDriverId}
+                  deliveryCost={checkout.deliveryCost}
+                  onDeliveryCostChange={checkout.setDeliveryCost}
+                  deliveryPrices={checkout.deliveryPrices}
+                  subTotal={checkout.deliveryPromotionSubtotal}
+                  selectedZone={checkout.selectedZone}
+                  onZoneChange={checkout.setSelectedZone}
+                  activeZones={checkout.activeZones}
+                  deliveryRules={checkout.deliveryRules}
+                  isFreeDelivery={checkout.isFreeDelivery}
+                  manualDelivery={checkout.hasManualDelivery}
+                />
+                {checkout.canSaveCustomer && (
+                  <Stack spacing={0.5} sx={{ mt: -1, mb: 2, alignItems: "flex-start" }}>
+                    <Typography variant="caption" color="text.secondary">
+                      Estos datos se usan en el pedido. Guarda la ficha si quieres conservarlos para futuras ventas.
+                      {checkout.selectedCustomer && checkout.newProfilePhone && " El nuevo teléfono quedará como principal."}
+                    </Typography>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      disabled={checkoutBusy}
+                      onClick={() => void checkout.handleSaveCustomer()}
+                    >
+                      {checkout.isSavingCustomer
+                        ? "Guardando..."
+                        : checkout.selectedCustomer ? "Guardar datos en la ficha" : "Crear ficha de cliente"}
+                    </Button>
+                  </Stack>
+                )}
+              </Box>
               {checkout.orderType === "delivery" && checkout.canOverrideDelivery && (
                 <Stack spacing={1} sx={{ mt: 2 }}>
                   <FormControlLabel
@@ -283,7 +311,7 @@ export default function FacturaPreviewDialog({
         <DialogActions sx={{ "@media print": { display: "none" } }}>
           <Button
             onClick={onClose}
-            disabled={checkout.isSubmitting}
+            disabled={checkoutBusy}
             sx={{ color: "error.main" }}
           >
             {isPrintRetry ? "Cerrar" : "Cancelar"}
@@ -292,7 +320,7 @@ export default function FacturaPreviewDialog({
             variant="contained"
             color="error"
             onClick={() => void checkout.handleConfirm()}
-            disabled={checkout.isSubmitting || (!isPrintRetry && !checkout.canConfirm)}
+            disabled={checkoutBusy || (!isPrintRetry && !checkout.canConfirm)}
           >
             {checkout.isSubmitting
               ? "Procesando..."
@@ -305,18 +333,9 @@ export default function FacturaPreviewDialog({
 
       <CustomerMatchDialog
         open={checkout.matchDialogOpen}
-        existingCustomer={checkout.matchedCustomer}
-        newCustomerData={{
-          name: checkout.customerName,
-          phone: checkout.customerPhone,
-          address: checkout.customerAddress,
-        }}
-        onConfirmAsNew={() => void checkout.handleConfirmAsNewCustomer()}
-        onConfirmAsExisting={() =>
-          void checkout.handleConfirmAsExistingCustomer()
-        }
+        canSearchCustomers={checkout.canReadCustomers}
+        onConfirmAsNew={() => void checkout.handleSaveCustomer(true)}
         onCancel={() => checkout.setMatchDialogOpen(false)}
-        loading={checkout.isSubmitting}
       />
 
       <Snackbar

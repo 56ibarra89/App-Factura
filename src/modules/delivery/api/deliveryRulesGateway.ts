@@ -1,10 +1,11 @@
 import {
+  ApiClientError,
+  getApiBaseUrl,
   runtimeConfigGateway,
   type RuntimeConfigGateway,
 } from "../../../shared/api";
 import { localStore } from "../../../shared/storage/storage";
 import type { DeliveryRulesConfig } from "../model/delivery.types";
-import { deliveryPricingGateway } from "./deliveryPricingGateway";
 
 export const DELIVERY_RULES_KEY = "delivery_rules";
 
@@ -19,69 +20,58 @@ export interface DeliveryRulesGateway {
   save(config: DeliveryRulesConfig): Promise<void>;
 }
 
+function readDeliveryRules(value: unknown): DeliveryRulesConfig | null {
+  const config = value as Partial<DeliveryRulesConfig> | null;
+  if (!config || !Array.isArray(config.zones)) return null;
+  return {
+    ...(config.useZonePricing === true || config.zones.length > 0 ? { useZonePricing: true as const } : {}),
+    freeDeliveryEnabled: config.freeDeliveryEnabled === true,
+    freeDeliveryMinAmount:
+      typeof config.freeDeliveryMinAmount === "number" ? config.freeDeliveryMinAmount : 0,
+    zones: config.zones,
+  };
+}
+
+function cacheDeliveryRules(key: string, config: DeliveryRulesConfig): void {
+  try {
+    localStore.setItem(key, JSON.stringify(config));
+  } catch {
+    // La caché local es opcional.
+  }
+}
+
 export function createDeliveryRulesGateway(
   runtime: RuntimeConfigGateway = runtimeConfigGateway,
 ): DeliveryRulesGateway {
   return {
     async load(): Promise<DeliveryRulesConfig> {
+      const cacheKey = `${DELIVERY_RULES_KEY}:${getApiBaseUrl()}`;
       try {
-        const payload = await runtime.get<DeliveryRulesConfig>(DELIVERY_RULES_KEY);
-        if (payload && Array.isArray(payload.zones)) {
-          return {
-            freeDeliveryEnabled:
-              typeof payload.freeDeliveryEnabled === "boolean"
-                ? payload.freeDeliveryEnabled
-                : false,
-            freeDeliveryMinAmount:
-              typeof payload.freeDeliveryMinAmount === "number"
-                ? payload.freeDeliveryMinAmount
-                : 0,
-            zones: payload.zones,
-          };
-        }
+        const payload = await runtime.get<unknown>(DELIVERY_RULES_KEY);
+        const config = readDeliveryRules(payload) ?? DEFAULT_DELIVERY_RULES;
+        cacheDeliveryRules(cacheKey, config);
+        return config;
       } catch (error) {
-        console.warn("No se pudo cargar reglas de delivery desde runtime, verificando localStore:", error);
-      }
-
-      // Respaldo en localStore si el servidor aún no tiene la clave
-      try {
-        const localData = localStore.getItem(DELIVERY_RULES_KEY);
-        if (localData) {
-          const parsed = JSON.parse(localData) as DeliveryRulesConfig;
-          if (parsed && Array.isArray(parsed.zones)) {
-            return {
-              freeDeliveryEnabled: Boolean(parsed.freeDeliveryEnabled),
-              freeDeliveryMinAmount: Number(parsed.freeDeliveryMinAmount) || 0,
-              zones: parsed.zones,
-            };
-          }
+        if (error instanceof ApiClientError && (error.status === 401 || error.status === 403)) {
+          throw error;
         }
-      } catch {
-        // ignore
+        console.warn("No se pudo cargar la configuración de delivery:", error);
+        try {
+          const cached = localStore.getItem(cacheKey);
+          return readDeliveryRules(cached && JSON.parse(cached)) ?? DEFAULT_DELIVERY_RULES;
+        } catch {
+          return DEFAULT_DELIVERY_RULES;
+        }
       }
-
-      return DEFAULT_DELIVERY_RULES;
     },
 
     async save(config: DeliveryRulesConfig): Promise<void> {
-      // Sincronizar con backend AppConfig primero para evitar falso éxito offline si falla o devuelve 403
-      await runtime.save(DELIVERY_RULES_KEY, config);
-
-      try {
-        localStore.setItem(DELIVERY_RULES_KEY, JSON.stringify(config));
-      } catch {
-        // ignore
-      }
-
-      // Mantener sincronizado el gateway clásico de 6 precios para compatibilidad con vistas legacy
-      try {
-        const activePrices = config.zones
-          .filter((z) => z.isActive)
-          .map((z) => String(z.price));
-        await deliveryPricingGateway.save(activePrices);
-      } catch {
-        // ignore
-      }
+      const cacheKey = `${DELIVERY_RULES_KEY}:${getApiBaseUrl()}`;
+      const savedConfig: DeliveryRulesConfig = config.zones.length > 0
+        ? { ...config, useZonePricing: true }
+        : config;
+      await runtime.save(DELIVERY_RULES_KEY, savedConfig);
+      cacheDeliveryRules(cacheKey, savedConfig);
     },
   };
 }

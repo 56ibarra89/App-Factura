@@ -6,7 +6,11 @@ import {
 } from "@mui/material";
 import EventSeatIcon from "@mui/icons-material/EventSeat";
 import { LOGIN_COLORS } from "../../../shared/theme";
-import { getBusinessDateString, parseBusinessDayStart, formatBusinessTime } from "../../../shared/format";
+import {
+  getDefaultReservationTimes,
+  getSuggestedReservationTimes,
+  resolveReservationDates,
+} from "../model/reservationTime";
 
 interface Props {
   open: boolean;
@@ -34,23 +38,17 @@ export default function ReservationDialog({
   const [monto, setMonto] = useState("");
   const [reservationTime, setReservationTime] = useState("");
   const [expirationTime, setExpirationTime] = useState("");
+  const [reservationDay, setReservationDay] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (open) {
-      const now = new Date();
-
-      const coeff = 1000 * 60 * 5;
-      const roundedNow = new Date(Math.ceil(now.getTime() / coeff) * coeff);
-
-      const exp = new Date(roundedNow.getTime() + 30 * 60000);
-
-      const formatTime = (d: Date) => formatBusinessTime(d, { hour: "2-digit", minute: "2-digit", hour12: false });
-
-      setReservationTime(formatTime(roundedNow));
-      setExpirationTime(formatTime(exp));
+      const defaults = getDefaultReservationTimes(new Date());
+      setReservationDay(defaults.day);
+      setReservationTime(defaults.reservationTime);
+      setExpirationTime(defaults.expirationTime);
     }
   }, [open]);
 
@@ -58,12 +56,11 @@ export default function ReservationDialog({
     setReservationTime(newTime);
     if (!newTime) return;
 
-    const [hours, minutes] = newTime.split(':').map(Number);
-    const date = parseBusinessDayStart(getBusinessDateString()) ?? new Date();
-    date.setTime(date.getTime() + (hours * 60 + minutes + 30) * 60000);
-
-    const formatTime = (d: Date) => formatBusinessTime(d, { hour: "2-digit", minute: "2-digit", hour12: false });
-    setExpirationTime(formatTime(date));
+    const suggestion = getSuggestedReservationTimes(new Date(), newTime);
+    if (suggestion) {
+      setReservationDay(suggestion.day);
+      setExpirationTime(suggestion.expirationTime);
+    }
   };
 
   useEffect(() => {
@@ -82,19 +79,14 @@ export default function ReservationDialog({
 
     const parsedMonto = parseFloat(monto) || 0;
 
-    const parseTimeOnDay = (timeStr: string, baseDate = new Date()): Date | null => {
-      if (!timeStr) return null;
-      const [hours, minutes] = timeStr.split(":").map(Number);
-      if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
-      const baseDay = getBusinessDateString(baseDate);
-      const start = parseBusinessDayStart(baseDay);
-      return start ? new Date(start.getTime() + (hours * 60 + minutes) * 60000) : null;
-    };
-
-    const resDate = parseTimeOnDay(reservationTime);
-    const expDate = parseTimeOnDay(expirationTime, resDate ?? new Date());
-    if (resDate && expDate && expDate.getTime() <= resDate.getTime()) {
-      expDate.setTime(expDate.getTime() + 24 * 60 * 60000);
+    const { resDate, expDate } = resolveReservationDates(reservationDay, reservationTime, expirationTime);
+    if ((reservationTime && !resDate) || (expirationTime && !expDate)) {
+      setErrorMessage("Revisa la hora de la reserva y su vencimiento.");
+      return;
+    }
+    if (expDate && expDate.getTime() <= Date.now()) {
+      setErrorMessage("El vencimiento de la reserva debe ser posterior a la hora actual.");
+      return;
     }
 
     setSubmitting(true);
@@ -181,6 +173,7 @@ export default function ReservationDialog({
               variant="outlined"
               type="time"
               value={reservationTime}
+            helperText={reservationDay}
               onChange={(e) => handleReservationTimeChange(e.target.value)}
               InputLabelProps={{ shrink: true }}
             />

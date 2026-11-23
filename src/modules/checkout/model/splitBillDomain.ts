@@ -4,6 +4,8 @@ import type {
   SplitBillAccountTotal,
 } from "./splitBill.types";
 
+export const MAX_EQUAL_SPLIT_ACCOUNTS = 100;
+
 export function takeReusableAccountNumber(
   removedNumbers: number[],
   reservedNumbers: ReadonlySet<number>,

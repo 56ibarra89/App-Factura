@@ -54,7 +54,7 @@ export function useCashExpenses(
       setError(null);
       try {
         const created = await gateway.createExpense(data);
-        setExpenses((prev) => [created, ...prev]);
+        setExpenses((prev) => [created, ...prev.filter(({ id }) => id !== created.id)]);
         return created;
       } catch (err: unknown) {
         const errorMsg =

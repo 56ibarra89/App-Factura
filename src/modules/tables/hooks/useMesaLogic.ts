@@ -74,12 +74,9 @@ export function useMesaLogic({
     selectedMesaId: selection.selectedMesaId,
     selectedMesaStatus:
       availability.selectedMesaStatus,
-    isReserved: availability.isReserved,
-    tableStatusMap: reservations.tableStatusMap,
     isTableBlocked: availability.isTableBlocked,
     getOrderByTable,
     setTableStatus: reservations.setTableStatus,
-    releaseTable: reservations.releaseTable,
     updateOrderStatus,
   });
   const transferActions = useMesaTransferActions({
@@ -87,8 +84,7 @@ export function useMesaLogic({
     setSelectedMesaId: selection.setSelectedMesaId,
     activeOrder: availability.activeOrder,
     mesas: availability.mesas,
-    tableStatusMap: reservations.tableStatusMap,
-    setTableStatus: reservations.setTableStatus,
+    refreshMesas: reservations.refreshMesas,
     moveOrder,
     unirMesas,
     openTableSelect,

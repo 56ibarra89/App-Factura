@@ -434,7 +434,9 @@ export default function PaymentMethodsSettingsPage() {
                   </TableHead>
                   <TableBody>
                     {(metrics?.breakdown ?? []).map((row) => (
-                      <TableRow key={row.methodId}>
+                      <TableRow
+                        key={JSON.stringify([row.methodId, row.currency, row.type])}
+                      >
                         <TableCell>
                           <strong>{row.name}</strong>
                           <br />

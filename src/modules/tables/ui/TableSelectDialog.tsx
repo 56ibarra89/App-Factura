@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Dialog,
   DialogTitle,
@@ -9,7 +9,8 @@ import {
   Box,
   Grid,
   alpha,
-  IconButton
+  IconButton,
+  Alert,
 } from "@mui/material";
 import CloseIcon from '@mui/icons-material/Close';
 import EventSeatIcon from '@mui/icons-material/EventSeat';
@@ -23,7 +24,7 @@ interface TableOption {
 interface Props {
   open: boolean;
   onClose: () => void;
-  onConfirm: (tableId: string | string[]) => void;
+  onConfirm: (tableId: string | string[]) => Promise<void>;
   options: TableOption[];
   title: string;
   multiSelect?: boolean;
@@ -44,8 +45,12 @@ export default function TableSelectDialog({
   disableEnforceFocus,
 }: Props) {
   const [selectedTables, setSelectedTables] = useState<string[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
 
   const handleToggleTable = (id: string) => {
+    setSubmitError(null);
     if (multiSelect) {
       setSelectedTables((prev) => {
         if (prev.includes(id)) {
@@ -61,19 +66,26 @@ export default function TableSelectDialog({
     }
   };
 
-  const handleConfirm = () => {
-    if (selectedTables.length > 0) {
-      if (multiSelect) {
-        onConfirm(selectedTables);
-      } else {
-        onConfirm(selectedTables[0]);
-      }
+  const handleConfirm = async () => {
+    if (!selectedTables.length || submittingRef.current) return;
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    setSubmitError(null);
+    try {
+      await onConfirm(multiSelect ? selectedTables : selectedTables[0]);
       setSelectedTables([]);
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : "No se pudo actualizar la mesa.");
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
   const handleClose = () => {
+    if (submittingRef.current) return;
     setSelectedTables([]);
+    setSubmitError(null);
     onClose();
   };
 
@@ -106,6 +118,7 @@ export default function TableSelectDialog({
         <IconButton
           aria-label="close"
           onClick={handleClose}
+          disabled={isSubmitting}
           sx={{
             color: 'grey.500',
             "&:hover": { bgcolor: "action.hover" }
@@ -149,6 +162,7 @@ export default function TableSelectDialog({
                     fullWidth
                     variant={isSelected ? "contained" : "outlined"}
                     onClick={() => handleToggleTable(opt.id)}
+                    disabled={isSubmitting}
                     sx={{
                       height: 100,
                       display: 'flex',
@@ -187,9 +201,11 @@ export default function TableSelectDialog({
         )}
       </DialogContent>
 
+      {submitError && <Alert severity="error" sx={{ mx: 3, mb: 1 }}>{submitError}</Alert>}
       <DialogActions sx={{ p: 3, pt: 2, pb: 3, bgcolor: "action.hover" }}>
         <Button
           onClick={handleClose}
+          disabled={isSubmitting}
           variant="text"
           color="inherit"
           sx={{ fontWeight: "bold", borderRadius: 2, px: 3 }}
@@ -199,7 +215,7 @@ export default function TableSelectDialog({
         <Button
           onClick={handleConfirm}
           variant="contained"
-          disabled={selectedTables.length === 0}
+          disabled={selectedTables.length === 0 || isSubmitting}
           disableElevation
           sx={{
             fontWeight: "bold",
@@ -211,7 +227,7 @@ export default function TableSelectDialog({
             }
           }}
         >
-          Confirmar
+          {isSubmitting ? "Guardando…" : "Confirmar"}
         </Button>
       </DialogActions>
     </Dialog>

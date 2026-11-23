@@ -4,6 +4,41 @@ import type {
   SplitPaymentAmounts,
 } from "../../orders";
 
+interface CheckoutCustomerContact {
+  name?: string;
+  phone?: string;
+  address?: string;
+}
+
+export function getCheckoutCustomerContact(
+  name: string,
+  phone: string,
+  address: string,
+  orderType: OrderType,
+): CheckoutCustomerContact {
+  const cleanPhone = phone.trim() || undefined;
+  return {
+    name: name.trim() || (cleanPhone ? `Cliente ${cleanPhone}` : undefined),
+    phone: cleanPhone,
+    address: orderType === "delivery" ? address.trim() || undefined : undefined,
+  };
+}
+
+export function getCheckoutCustomerProfileChanges(
+  { phone, address }: CheckoutCustomerContact,
+  savedPhones: readonly string[],
+  savedAddresses: readonly string[],
+): Pick<CheckoutCustomerContact, "phone" | "address"> {
+  return {
+    phone: phone && !savedPhones.some((saved) => saved.trim() === phone)
+      ? phone
+      : undefined,
+    address: address && !savedAddresses.some((saved) => saved.trim().toLowerCase() === address.toLowerCase())
+      ? address
+      : undefined,
+  };
+}
+
 export interface CheckoutCostSummary {
   deliveryCharge: number;
   extraCostsSubtotal: number;

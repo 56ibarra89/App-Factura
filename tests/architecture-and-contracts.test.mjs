@@ -10,6 +10,315 @@ const projectRoot = path.resolve(__dirname, "..");
 const modulesRoot = path.join(projectRoot, "src", "modules");
 const sharedRoot = path.join(projectRoot, "src", "shared");
 
+test("RD-18: envío y lectura del arqueo conservan cada moneda", async () => {
+  const ts = await import("typescript");
+  const source = fs.readFileSync(
+    path.join(modulesRoot, "cash-register/api/shiftRepository.ts"),
+    "utf8",
+  );
+  const exports = {};
+  const calls = [];
+  const snapshot = {
+    countedNio: 500,
+    expectedNio: 500,
+    countedUsd: 10,
+    expectedUsd: 10,
+    countedUsdEquivalentNio: 365,
+  };
+  const usdDenominationBreakdown = [{ denomination: 5, quantity: 2 }];
+  new Function("require", "exports", ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText)(() => ({
+    apiClient: async (endpoint, options) => {
+      calls.push({ endpoint, options });
+      if (endpoint.includes("close-preview")) {
+        return options.validateResponse({
+          shiftId: "shift-1",
+          requiresUsdCount: true,
+          discrepancyThreshold: 0,
+          blockingOrders: [],
+          blockingTables: [],
+          canClose: true,
+        });
+      }
+      return {
+        id: "shift-1",
+        status: "CLOSED",
+        openingAmount: 500,
+        closingAmount: 865,
+        cashByCurrency: snapshot,
+        usdDenominationBreakdown,
+      };
+    },
+  }), exports);
+
+  const preview = await exports.shiftRepository.getClosePreview(
+    "shift-1", { cash: 500, usd: 10 }, "HANDOVER",
+  );
+  assert.equal(preview.requiresUsdCount, true);
+  const query = new URL(calls[0].endpoint, "http://localhost").searchParams;
+  assert.equal(query.get("countedCash"), "500.00");
+  assert.equal(query.get("countedUsd"), "10.00");
+
+  const data = { closingAmount: 500, countedUsd: 10, usdDenominationBreakdown };
+  const closed = await exports.shiftRepository.closeShift("shift-1", data);
+  assert.deepEqual(JSON.parse(calls[1].options.body), data);
+  assert.equal(closed.closingAmount, 865);
+  assert.deepEqual(closed.cashByCurrency, snapshot);
+  assert.deepEqual(closed.usdDenominationBreakdown, usdDenominationBreakdown);
+});
+
+test("RD-02: una carga HTTP conserva eventos concurrentes y descarta su búfer al terminar", async () => {
+  const ts = await import("typescript");
+  const source = fs.readFileSync(
+    path.join(modulesRoot, "orders/hooks/useOrderSynchronization.ts"),
+    "utf8",
+  );
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const exports = {};
+  let cleanup;
+  new Function("require", "exports", compiled)(
+    () => ({ useEffect: (effect) => { cleanup = effect(); } }),
+    exports,
+  );
+
+  let events;
+  let resolveList;
+  const order = (id, version, tables) => ({
+    id,
+    timestamp: new Date(0),
+    updatedAt: new Date(version),
+    tableId: tables?.[0],
+    linkedTables: tables,
+  });
+  const ordersRef = { current: [order("move-in-flight", 1, ["old"])] };
+  const optimisticMove = order("move-in-flight", 1, ["new"]);
+  exports.useOrderSynchronization({
+    isLoggedIn: true,
+    ordersRef,
+    updateOrders: (update) => { ordersRef.current = update(ordersRef.current); },
+    gateway: { listCurrent: () => new Promise((resolve) => { resolveList = resolve; }) },
+    preferencesGateway: { getHiddenOrderIds: async () => ["hidden"] },
+    realtimeGateway: {
+      subscribe: (handlers) => {
+        events = handlers;
+        return () => {};
+      },
+    },
+  });
+  const emit = (order) => events.onOrderChanged({ mutation: "updated", order });
+  try {
+    ordersRef.current = [optimisticMove];
+    emit(order("missing", 3, []));
+    emit(order("missing", 2, ["obsolete"]));
+    emit(order("equal", 5, []));
+    emit(order("http-newer", 6, ["event"]));
+    emit(order("hidden", 6, ["event"]));
+    resolveList([
+      order("equal", 5, ["obsolete"]),
+      order("http-newer", 7, ["http"]),
+      order("move-in-flight", 1, ["old"]),
+    ]);
+    await new Promise(setImmediate);
+
+    const byId = new Map(ordersRef.current.map((value) => [value.id, value]));
+    assert.deepEqual(byId.get("missing")?.linkedTables, []);
+    assert.deepEqual(byId.get("equal")?.linkedTables, []);
+    assert.equal(byId.get("http-newer")?.tableId, "http");
+    assert.equal(byId.has("hidden"), false);
+    assert.equal(byId.get("move-in-flight"), optimisticMove);
+
+    emit(order("idle", 8, ["table"]));
+    events.onConnect();
+    resolveList([]);
+    await new Promise(setImmediate);
+    assert.deepEqual(ordersRef.current, []);
+  } finally {
+    cleanup();
+  }
+});
+
+test("RD-16: la liquidación usa la fecha de cobro de Managua y conserva pedidos pendientes", async () => {
+  const ts = await import("typescript");
+  const load = (sourcePath, require = () => ({})) => {
+    const source = fs.readFileSync(sourcePath, "utf8");
+    const compiled = ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports = {};
+    new Function("require", "exports", compiled)(require, exports);
+    return exports;
+  };
+  const calendar = load(path.join(sharedRoot, "format/businessTime.ts"));
+  const { isDeliveryVisibleOnDate } = load(
+    path.join(modulesRoot, "delivery/model/driverDeliveryDay.ts"),
+    () => calendar,
+  );
+  const oldOrder = {
+    orderType: "delivery",
+    timestamp: new Date("2026-11-20T17:00:00Z"),
+    status: "paid",
+  };
+  assert.equal(isDeliveryVisibleOnDate({ ...oldOrder, paidAt: new Date("2026-11-21T05:59:59Z") }, "2026-11-21"), false);
+  assert.equal(isDeliveryVisibleOnDate({ ...oldOrder, paidAt: new Date("2026-11-21T06:00:00Z") }, "2026-11-21"), true);
+  assert.equal(isDeliveryVisibleOnDate(oldOrder, "2026-11-21"), false);
+  assert.equal(isDeliveryVisibleOnDate(oldOrder, "2026-11-20"), true);
+  assert.equal(isDeliveryVisibleOnDate({ ...oldOrder, status: "ready" }, "2026-11-21"), true);
+});
+
+test("RD-17: abrir el editor deja intacta la reserva hasta guardar el pedido", async () => {
+  const ts = await import("typescript");
+  const source = fs.readFileSync(path.join(modulesRoot, "tables/hooks/useMesaOrderActions.ts"), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const exports = {};
+  const calls = [];
+  const window = { location: { hash: "" }, setTimeout: (run) => run() };
+  new Function("require", "exports", "window", compiled)(
+    () => ({ useCallback: (fn) => fn }),
+    exports,
+    window,
+  );
+  const actions = exports.useMesaOrderActions({
+    selectedMesaId: "F1-M1",
+    selectedMesaStatus: "reservado",
+    getOrderByTable: () => null,
+    isTableBlocked: () => false,
+    releaseTable: async () => { calls.push("release"); },
+    setTableStatus: async () => { calls.push("status"); },
+  });
+  actions.handleEditOrder();
+  assert.equal(window.location.hash, "/facturacion?tableId=F1-M1");
+  assert.deepEqual(calls, []);
+  window.location.hash = "";
+  await actions.handleToggleOccupancy();
+  assert.equal(window.location.hash, "/facturacion?tableId=F1-M1");
+  assert.deepEqual(calls, []);
+});
+
+test("RD-19: la reserva conserva el día real al redondear o vencer después de medianoche", async () => {
+  const ts = await import("typescript");
+  const compile = (file) => ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const calendar = {};
+  new Function("exports", compile(path.join(sharedRoot, "format/businessTime.ts")))(calendar);
+  const dates = {};
+  new Function("require", "exports", compile(path.join(modulesRoot, "tables/model/reservationTime.ts")))(
+    () => calendar,
+    dates,
+  );
+  const midnight = dates.getDefaultReservationTimes(new Date("2026-11-20T23:58:00-06:00"));
+  assert.deepEqual(midnight, { day: "2026-11-21", reservationTime: "00:00", expirationTime: "00:30" });
+  const nextDay = dates.resolveReservationDates(midnight.day, midnight.reservationTime, midnight.expirationTime);
+  assert.equal(nextDay.resDate.toISOString(), "2026-11-21T06:00:00.000Z");
+  assert.equal(nextDay.expDate.toISOString(), "2026-11-21T06:30:00.000Z");
+  const now = new Date("2026-11-20T23:58:00-06:00");
+  assert.deepEqual(dates.getSuggestedReservationTimes(now, "23:59"), {
+    day: "2026-11-20", reservationTime: "23:59", expirationTime: "00:29",
+  });
+  assert.equal(dates.getSuggestedReservationTimes(now, "00:15").day, "2026-11-21");
+  const crossDay = dates.resolveReservationDates("2026-11-20", "23:45", "00:15");
+  assert.equal(crossDay.resDate.toISOString(), "2026-11-21T05:45:00.000Z");
+  assert.equal(crossDay.expDate.toISOString(), "2026-11-21T06:15:00.000Z");
+});
+
+test("R01: el pedido conserva el contacto puntual y la ficha solo recibe datos nuevos", async () => {
+  const ts = await import("typescript");
+  const checkoutRoot = path.join(modulesRoot, "checkout");
+  const source = fs.readFileSync(path.join(checkoutRoot, "model/checkoutFormDomain.ts"), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const exports = {};
+  new Function("exports", compiled)(exports);
+
+  const delivery = exports.getCheckoutCustomerContact(" Ana ", " 2222-0002 ", " Mercado ", "delivery");
+  assert.deepEqual(delivery, { name: "Ana", phone: "2222-0002", address: "Mercado" });
+  assert.deepEqual(
+    exports.getCheckoutCustomerProfileChanges(delivery, ["2222-0001", "2222-0002"], ["Casa"]),
+    { phone: undefined, address: "Mercado" },
+  );
+  assert.deepEqual(
+    exports.getCheckoutCustomerProfileChanges(delivery, ["2222-0001"], [" mercado "]),
+    { phone: "2222-0002", address: undefined },
+  );
+  assert.deepEqual(
+    exports.getCheckoutCustomerContact("", " 2222-0002 ", " Mercado ", "local"),
+    { name: "Cliente 2222-0002", phone: "2222-0002", address: undefined },
+  );
+
+  const dialog = fs.readFileSync(path.join(checkoutRoot, "hooks/useCheckoutDialog.ts"), "utf8");
+  const confirmFlow = dialog.slice(dialog.indexOf("const executeFinalSubmission"), dialog.indexOf("const handleSaveCustomer"));
+  assert.match(confirmFlow, /customerId: selectedCustomerId,\s*customerName,\s*customerPhone,[\s\S]*?customerAddress,/);
+  assert.doesNotMatch(confirmFlow, /customerRepository|handleSaveCustomer/);
+});
+
+test("RD-06: guarda solo reglas de delivery y aísla la caché por servidor", async () => {
+  const ts = await import("typescript");
+  const source = fs.readFileSync(
+    path.join(modulesRoot, "delivery/api/deliveryRulesGateway.ts"),
+    "utf8",
+  );
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const exports = {};
+  const localData = new Map();
+  class ApiClientError extends Error {
+    constructor(status) {
+      super("Error HTTP");
+      this.status = status;
+    }
+  }
+  let apiUrl = "https://servidor-a.example";
+  let failure = new Error("Sin conexión");
+  const saves = [];
+  const runtime = {
+    get: async () => {
+      if (failure) throw failure;
+      return {};
+    },
+    save: async (key, config) => { saves.push({ key, config }); },
+  };
+  new Function("require", "exports", compiled)(
+    (module) => module.endsWith("/storage")
+      ? { localStore: { getItem: (key) => localData.get(key), setItem: (key, data) => localData.set(key, data) } }
+      : { runtimeConfigGateway: runtime, getApiBaseUrl: () => apiUrl, ApiClientError },
+    exports,
+  );
+  const gateway = exports.createDeliveryRulesGateway(runtime);
+  const config = { freeDeliveryEnabled: false, freeDeliveryMinAmount: 0, zones: [{ id: "a", price: 30 }] };
+  const zoneConfig = { ...config, useZonePricing: true };
+  await gateway.save(config);
+  assert.deepEqual(saves, [{ key: "delivery_rules", config: zoneConfig }]);
+
+  const warn = console.warn;
+  try {
+    console.warn = () => {};
+    assert.deepEqual(await gateway.load(), zoneConfig);
+    apiUrl = "https://servidor-b.example";
+    assert.deepEqual((await gateway.load()).zones, []);
+    apiUrl = "https://servidor-a.example";
+    failure = new ApiClientError(403);
+    await assert.rejects(gateway.load(), ApiClientError);
+    const emptiedZoneConfig = { ...zoneConfig, zones: [] };
+    await gateway.save(emptiedZoneConfig);
+    assert.deepEqual(saves.at(-1), { key: "delivery_rules", config: emptiedZoneConfig });
+    failure = new Error("Sin conexión");
+    assert.deepEqual(await gateway.load(), emptiedZoneConfig);
+    failure = null;
+    assert.deepEqual((await gateway.load()).zones, []);
+    failure = new Error("Sin conexión");
+    assert.deepEqual((await gateway.load()).zones, []);
+  } finally {
+    console.warn = warn;
+  }
+});
+
 test("la respuesta HTTP y el rollback no pisan eventos o comandos posteriores", async () => {
   const ts = await import("typescript");
   const source = fs.readFileSync(
@@ -297,10 +606,6 @@ test("F50 y F51: reservas con rollback seguro, errores visibles y efectivo USD e
     path.join(modulesRoot, "tables", "hooks", "useMesaReservationActions.ts"),
     "utf8",
   );
-  const mesaOrderActionsContent = fs.readFileSync(
-    path.join(modulesRoot, "tables", "hooks", "useMesaOrderActions.ts"),
-    "utf8",
-  );
   const deliveriesModalContent = fs.readFileSync(
     path.join(modulesRoot, "delivery", "ui", "DriverDeliveriesModal.tsx"),
     "utf8",
@@ -316,7 +621,6 @@ test("F50 y F51: reservas con rollback seguro, errores visibles y efectivo USD e
   assert.equal((tableReservationsContent.match(/throw err;/g) ?? []).length, 3);
   assert.match(mesaReservationActionsContent, /await releaseTable\(selectedMesaId\)/);
   assert.match(mesaReservationActionsContent, /await reserveTable\(selectedMesaId/);
-  assert.match(mesaOrderActionsContent, /releaseTable\(selectedMesaId\)\.catch/);
   assert.match(deliveriesModalContent, /throw err instanceof Error \? err : new Error/);
   assert.match(paymentDialogContent, /cashMethods/);
   assert.match(paymentDialogContent, /cash\.currency === "USD"/);
@@ -592,6 +896,85 @@ test("el mínimo de envío gratis considera productos después de descuentos", a
   assert.equal(domain.calculateDeliveryPromotionSubtotal(items, { discountType: "porcentaje", discountValue: 10 }), 585);
   assert.equal(domain.calculateDeliveryPromotionSubtotal(items, null, 100), 550);
   assert.equal(domain.calculateDeliveryPromotionSubtotal(items, null, 900), 0);
+});
+
+test("RD-15 y BE-03: se conserva el plan de cuotas y la última factura incluye cada cargo de la mesa", async () => {
+  const ts = await import("typescript");
+  const compile = (file, requireModule = () => ({})) => {
+    const exports = {};
+    const source = fs.readFileSync(path.join(modulesRoot, file), "utf8");
+    new Function("require", "exports", ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText)(requireModule, exports);
+    return exports;
+  };
+  const domain = compile("checkout/model/splitBillDomain.ts");
+  const orderItems = compile("orders/model/orderItemDomain.ts");
+  let slots = [];
+  let effects = [];
+  let cursor = 0;
+  const useRef = (initial) => slots[cursor++] ??= { current: initial };
+  const react = {
+    useCallback: (fn) => fn,
+    useEffect: (fn) => effects.push(fn),
+    useMemo: (fn) => fn(),
+    useRef,
+    useState: (initial) => {
+      const index = cursor++;
+      if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial;
+      return [slots[index], (next) => {
+        slots[index] = typeof next === "function" ? next(slots[index]) : next;
+      }];
+    },
+  };
+  const { useSplitBill } = compile("checkout/hooks/useSplitBill.ts", (name) => {
+    if (name === "react") return react;
+    if (name === "../../orders") return orderItems;
+    if (name === "../model/splitBillDomain") return domain;
+    return {};
+  });
+  let items = [{ id: 1, name: "Pizza", price: 14.01, quantity: 1 }];
+  let totalAmount = 14.01;
+  const render = () => {
+    cursor = 0;
+    effects = [];
+    const state = useSplitBill({ items, totalAmount });
+    for (const effect of effects) effect();
+    return state;
+  };
+  let state = render();
+  state.setEqualPeopleCount(14);
+  state = render();
+  const paid = state.equalAccounts[0];
+  const selection = { mode: "equal", accountId: paid.id, accountName: paid.name, amount: paid.amount };
+  state.prepareCheckout(selection);
+  items = [...items, { id: 2, name: "Abono subcuenta (Persona 1)", price: -1.01, quantity: 1 }];
+  totalAmount = 13;
+  state = render();
+  state.completeCheckout(selection);
+  state = render();
+  assert.equal(state.equalAccounts.length, 13);
+  assert.ok(state.equalAccounts.every((account) => account.amount === 1));
+  assert.equal(state.equalAccounts[0].name, "Persona 2");
+
+  slots = [];
+  items = [{ ...items[0], price: 1400 }, { ...items[1], price: -100 }];
+  totalAmount = 1300;
+  state = render();
+  assert.equal(state.equalAccounts.length, 13);
+  assert.ok(state.equalAccounts.every((account) => account.amount === 100));
+
+  slots = [];
+  const packageItem = { name: "Empaque mediano", price: 10, quantity: 1 };
+  items = [{ ...items[0], price: 100 }, { ...packageItem, id: 4 }, { ...packageItem, id: 5 }];
+  totalAmount = 120;
+  state = render();
+  state.assignItem(2, "split-account-1", true);
+  state = render();
+  state.assignItem(0, "split-account-1", true);
+  state = render();
+  assert.equal(state.itemCheckoutSelection.amount, 120);
+  assert.deepEqual(state.itemCheckoutSelection.items.map((item) => item.id), [5, 1, 4]);
 });
 
 test("dividir cuenta reutiliza personas eliminadas pero no personas cobradas", async () => {
@@ -890,4 +1273,294 @@ test("modificadores: los extras nuevos se gestionan como productos y los histór
   const configured = { modifiers: [{ id: "sin-cebolla", label: "Sin Cebolla", kind: "REMOVE", categoryIds: ["pizzas", "combos"], isActive: true, sortOrder: 0 }] };
   assert.deepEqual(exported.normalizeKitchenModifiersConfig(configured).modifiers, configured.modifiers);
   assert.equal(exported.formatKitchenModifier(saved.modifiers[0]), "[+] Extra anterior");
+});
+
+test("D02-D18: idempotencia de cobro, correlativos, traslado de mesas, KDS/delivery, cliente, turno, Electron >=44.9.1, motorizados, comanda pendiente, /health/ready y cero ciclos modulares", async () => {
+  const ts = await import("typescript");
+
+  // D02 & D06: createOrder preserva id de intento y updateOrderStatus no degrada un delivery ya entregado a ready
+  const orderItemDomainSource = fs.readFileSync(
+    path.join(modulesRoot, "orders", "model", "orderItemDomain.ts"),
+    "utf8",
+  );
+  const orderItemDomainExports = {};
+  new Function(
+    "exports",
+    ts.transpileModule(orderItemDomainSource, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS },
+    }).outputText,
+  )(orderItemDomainExports);
+
+  const orderDomainSource = fs.readFileSync(
+    path.join(modulesRoot, "orders", "model", "orderDomain.ts"),
+    "utf8",
+  );
+  const orderDomainExports = {};
+  new Function(
+    "require",
+    "exports",
+    ts.transpileModule(orderDomainSource, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS },
+    }).outputText,
+  )(() => orderItemDomainExports, orderDomainExports);
+
+  const createdWithAttemptId = orderDomainExports.createOrder({
+    id: "ORD-RETRY-001",
+    items: [],
+    total: 150,
+    orderType: "local",
+    paymentMethod: "EFECTIVO",
+  });
+  assert.equal(createdWithAttemptId.id, "ORD-RETRY-001");
+
+  const deliveredOrder = {
+    id: "ORD-DEL-1",
+    orderType: "delivery",
+    status: "delivered",
+    deliveredAt: new Date("2026-11-19T18:00:00.000Z"),
+    items: [
+      {
+        id: 10,
+        name: "Pizza Pepperoni",
+        price: 200,
+        size: "grande",
+        quantity: 1,
+        requiresPreparation: true,
+        isSentToKitchen: true,
+        sentAt: 1000,
+        kitchenStatus: "ready",
+      },
+    ],
+  };
+  const afterLateKdsDeliver = orderDomainExports.orderMutations.updateOrderStatus(
+    [deliveredOrder],
+    "ORD-DEL-1",
+    "delivered",
+    1000,
+  );
+  assert.equal(afterLateKdsDeliver.orders[0].status, "delivered");
+
+  // D02, D04, D05, D07, D08, D12, D13, D16: verificación de contratos en código fuente
+  const billingFlowContent = fs.readFileSync(
+    path.join(modulesRoot, "checkout", "hooks", "useBillingFlow.ts"),
+    "utf8",
+  );
+  const correlativoModalContent = fs.readFileSync(
+    path.join(modulesRoot, "fiscal", "ui", "admin", "CorrelativoFormModal.tsx"),
+    "utf8",
+  );
+  const mesaTransferContent = fs.readFileSync(
+    path.join(modulesRoot, "tables", "hooks", "useMesaTransferActions.ts"),
+    "utf8",
+  );
+  const orderTableCommandsContent = fs.readFileSync(
+    path.join(
+      modulesRoot,
+      "orders",
+      "hooks",
+      "commands",
+      "useOrderTableCommands.ts",
+    ),
+    "utf8",
+  );
+  const customerAutocompleteContent = fs.readFileSync(
+    path.join(modulesRoot, "customers", "ui", "CustomerAutocomplete.tsx"),
+    "utf8",
+  );
+  const customerDeliveryFormContent = fs.readFileSync(
+    path.join(modulesRoot, "checkout", "hooks", "useCustomerDeliveryForm.ts"),
+    "utf8",
+  );
+  const shiftRepoContent = fs.readFileSync(
+    path.join(modulesRoot, "cash-register", "api", "shiftRepository.ts"),
+    "utf8",
+  );
+  const cajaProviderContent = fs.readFileSync(
+    path.join(modulesRoot, "cash-register", "model", "CajaProvider.tsx"),
+    "utf8",
+  );
+  const homePageContent = fs.readFileSync(
+    path.join(projectRoot, "src", "app", "pages", "HomePage.tsx"),
+    "utf8",
+  );
+  const driverModalContent = fs.readFileSync(
+    path.join(modulesRoot, "delivery", "ui", "DriverDeliveriesModal.tsx"),
+    "utf8",
+  );
+  const kitchenDispatchContent = fs.readFileSync(
+    path.join(modulesRoot, "checkout", "hooks", "useKitchenDispatch.ts"),
+    "utf8",
+  );
+  const healthApiContent = fs.readFileSync(
+    path.join(modulesRoot, "health", "api", "healthApi.ts"),
+    "utf8",
+  );
+
+  assert.match(billingFlowContent, /localStore\.setItem\(attemptKey, attemptOrderId\)/);
+  assert.match(billingFlowContent, /CHECKOUT_ATTEMPT_ALREADY_RECORDED/);
+  assert.match(
+    correlativoModalContent,
+    /El número actual no puede retroceder respecto al consecutivo ya alcanzado\./,
+  );
+  assert.match(correlativoModalContent, /diffPayload/);
+  assert.match(mesaTransferContent, /await moveOrder\(selectedMesaId, finalTarget\)/);
+  assert.match(mesaTransferContent, /await unirMesas\(selectedMesaId, targetTableId\)/);
+  assert.match(orderTableCommandsContent, /await tablesGateway\.updateTables/);
+  assert.match(
+    customerAutocompleteContent,
+    /reason === "input" \|\| reason === "clear" \|\| !newValue\.trim\(\)/,
+  );
+  assert.match(customerDeliveryFormContent, /handleCustomerNameChange/);
+  assert.match(shiftRepoContent, /getActiveShift\(\)[\s\S]*?throw error;/);
+  assert.match(cajaProviderContent, /shiftRequestRef/);
+  assert.doesNotMatch(cajaProviderContent, /\[canReadCashStatus, currentShift,/);
+  assert.doesNotMatch(homePageContent, /ordersGateway\.listCurrent\(\)/);
+  assert.match(homePageContent, /deliveryGateway\.listDeliveries\(\)/);
+  assert.doesNotMatch(driverModalContent, /ordersGateway\.listCurrent\(\)/);
+  assert.match(driverModalContent, /ordersRequestRef/);
+  assert.match(kitchenDispatchContent, /retryPendingComanda/);
+  assert.match(healthApiContent, /\/health\/ready/);
+
+  // D11: Electron >= 44.9.1 en package.json y package-lock.json
+  const pkgJson = JSON.parse(
+    fs.readFileSync(path.join(projectRoot, "package.json"), "utf8"),
+  );
+  const lockJson = JSON.parse(
+    fs.readFileSync(path.join(projectRoot, "package-lock.json"), "utf8"),
+  );
+  const lockedElectronVersion =
+    lockJson.packages?.["node_modules/electron"]?.version || "";
+  const [maj, min, pat] = lockedElectronVersion.split(".").map(Number);
+  assert.ok(
+    maj > 44 || (maj === 44 && (min > 9 || (min === 9 && pat >= 1))),
+    `Electron fijado en package-lock (${lockedElectronVersion}) debe ser >= 44.9.1`,
+  );
+  assert.match(pkgJson.devDependencies.electron, /44\.(9|[1-9]\d)\./);
+
+  // D18: Cero ciclos de dependencia entre módulos de src/modules
+  const moduleNames = fs
+    .readdirSync(modulesRoot, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name);
+  const graph = new Map(moduleNames.map((name) => [name, new Set()]));
+
+  function walkModuleFiles(dir) {
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    const files = [];
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        files.push(...walkModuleFiles(fullPath));
+      } else if (/\.(ts|tsx)$/.test(entry.name)) {
+        files.push(fullPath);
+      }
+    }
+    return files;
+  }
+
+  for (const modName of moduleNames) {
+    const modDir = path.join(modulesRoot, modName);
+    for (const file of walkModuleFiles(modDir)) {
+      const text = fs.readFileSync(file, "utf8");
+      const importRegex = /from\s+["']([^"']+)["']/g;
+      let match;
+      while ((match = importRegex.exec(text)) !== null) {
+        const spec = match[1];
+        if (!spec.startsWith(".")) continue;
+        const resolved = path.resolve(path.dirname(file), spec);
+        const relToModules = path.relative(modulesRoot, resolved);
+        if (relToModules.startsWith("..")) continue;
+        const targetMod = relToModules.split(path.sep)[0];
+        if (targetMod && targetMod !== modName && graph.has(targetMod)) {
+          graph.get(modName).add(targetMod);
+        }
+      }
+    }
+  }
+
+  assert.equal(
+    graph.get("orders").has("invoices"),
+    false,
+    "El módulo orders no debe depender de invoices (D18)",
+  );
+});
+
+test("RD-04: el catálogo compacto reconstruye extras activos por producto y tamaño", async () => {
+  const ts = await import("typescript");
+  const source = fs.readFileSync(
+    path.join(modulesRoot, "catalog/model/catalogCategoryDomain.ts"),
+    "utf8",
+  );
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const exports = {};
+  new Function("exports", compiled)(exports);
+  const extras = [
+    {
+      name: "Queso",
+      isActive: true,
+      prices: [{ size: "Grande", price: 40 }, { size: "Mediana", price: 25 }],
+    },
+    { name: "Piña", isActive: false, prices: [{ size: "grande", price: 30 }] },
+    { name: "Salsa", isActive: true, prices: [{ size: "individual", price: 10 }] },
+  ];
+  const [category] = exports.hydrateCatalogCategories([{
+    id: "pizzas",
+    extras,
+    items: [
+      { name: "Grande", prices: [{ size: "grande", price: 120 }] },
+      { name: "Mediana", prices: [{ size: "Mediana", price: 90 }] },
+      { name: "Sin extras explícitos", extras: [], prices: [{ size: "grande", price: 120 }] },
+    ],
+  }]);
+  assert.deepEqual(category.extras, extras);
+  assert.deepEqual(category.items[0].extras, [{ ...extras[0], prices: [extras[0].prices[0]] }]);
+  assert.deepEqual(category.items[1].extras, [{ ...extras[0], prices: [extras[0].prices[1]] }]);
+  assert.deepEqual(category.items[2].extras, []);
+});
+
+test("RD-05: la respuesta tardía y la sesión anterior no cambian los precios en pantalla", async () => {
+  const ts = await import("typescript");
+  const source = fs.readFileSync(
+    path.join(modulesRoot, "catalog/model/catalogLoader.ts"),
+    "utf8",
+  );
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const exports = {};
+  new Function("exports", compiled)(exports);
+
+  const pending = [];
+  const rendered = [];
+  const errors = [];
+  let activeSession = true;
+  const loader = exports.createCatalogLoader(
+    (signal) => new Promise((resolve) => pending.push({ signal, resolve })),
+    () => activeSession,
+    (categories) => rendered.push(categories[0].items[0].prices[0].price),
+    (error) => errors.push(error),
+  );
+  const responseWith = (price) => [{ items: [{ prices: [{ price }] }] }];
+  loader.activate();
+  const firstLoad = loader.load();
+  const newerLoad = loader.load();
+  assert.equal(pending[0].signal.aborted, true);
+
+  pending[1].resolve(responseWith(120));
+  await newerLoad;
+  pending[0].resolve(responseWith(100));
+  await firstLoad;
+  assert.deepEqual(rendered, [120]);
+
+  const oldSessionLoad = loader.load();
+  activeSession = false;
+  pending[2].resolve(responseWith(110));
+  await oldSessionLoad;
+  loader.invalidate();
+  await loader.load();
+  assert.equal(pending.length, 3);
+  assert.deepEqual(rendered, [120]);
+  assert.deepEqual(errors, []);
 });

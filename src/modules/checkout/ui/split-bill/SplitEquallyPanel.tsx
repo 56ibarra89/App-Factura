@@ -14,6 +14,7 @@ import {
   Typography,
 } from "@mui/material";
 import { formatCurrency } from "../../../../shared/format";
+import { MAX_EQUAL_SPLIT_ACCOUNTS } from "../../model/splitBillDomain";
 import type { SplitBillCheckoutSelection } from "../../model/splitBill.types";
 
 interface EqualAccount {
@@ -38,7 +39,7 @@ export default function SplitEquallyPanel({
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = parseInt(e.target.value, 10);
     if (!isNaN(val) && val >= 1) {
-      onPeopleCountChange(Math.min(100, Math.max(1, val)));
+      onPeopleCountChange(Math.min(MAX_EQUAL_SPLIT_ACCOUNTS, val));
     }
   };
 
@@ -49,7 +50,7 @@ export default function SplitEquallyPanel({
   };
 
   const handleIncrement = () => {
-    if (peopleCount < 100) {
+    if (peopleCount < MAX_EQUAL_SPLIT_ACCOUNTS) {
       onPeopleCountChange(peopleCount + 1);
     }
   };
@@ -92,7 +93,7 @@ export default function SplitEquallyPanel({
               ),
               inputProps: {
                 min: 1,
-                max: 100,
+                max: MAX_EQUAL_SPLIT_ACCOUNTS,
                 style: { textAlign: "center", fontWeight: 800, fontSize: "1.3rem" },
               },
             },
@@ -102,7 +103,7 @@ export default function SplitEquallyPanel({
 
         <IconButton
           onClick={handleIncrement}
-          disabled={peopleCount >= 100}
+          disabled={peopleCount >= MAX_EQUAL_SPLIT_ACCOUNTS}
           color="primary"
           sx={{ border: "1px solid", borderColor: "divider", p: 1.2 }}
         >

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth";
 import { useGeneralSettings } from "../../settings";
@@ -10,6 +10,7 @@ import { useCaja } from "../model/CajaContext";
 import type {
   CashDenominationCount,
   Shift,
+  ShiftCloseCount,
   ShiftClosePreview,
 } from "../model/cash-register.types";
 import {
@@ -28,6 +29,7 @@ export function useCloseCashRegister(
   const { config } = useGeneralSettings();
   const [closeType, setCloseTypeState] = useState<'HANDOVER' | 'END_OF_DAY'>('HANDOVER');
   const [amount, setAmountState] = useState("");
+  const [usdAmount, setUsdAmountState] = useState("");
   const [declaredCardAmount, setDeclaredCardAmountState] = useState("");
   const [declaredAppAmount, setDeclaredAppAmountState] = useState("");
   const [loading, setLoading] = useState(false);
@@ -42,13 +44,17 @@ export function useCloseCashRegister(
   const [denominationBreakdown, setDenominationBreakdown] = useState<
     CashDenominationCount[] | undefined
   >();
+  const [usdDenominationBreakdown, setUsdDenominationBreakdown] =
+    useState<CashDenominationCount[]>();
+  const previewRequest = useRef(0);
 
   const refreshPreview = useCallback(
     async (
-      counted?: { cash?: number; card?: number; app?: number } | number,
+      counted?: ShiftCloseCount | number,
       typeOverride?: 'HANDOVER' | 'END_OF_DAY',
     ) => {
       if (!currentShift?.id) return null;
+      const request = ++previewRequest.current;
       setPreflightLoading(true);
       const targetCloseType = typeOverride ?? closeType;
       try {
@@ -57,6 +63,7 @@ export function useCloseCashRegister(
           counted,
           targetCloseType,
         );
+        if (request !== previewRequest.current) return null;
         setPreview(result);
         if (targetCloseType === 'END_OF_DAY') {
           setBlockersOpen(!result.canClose);
@@ -68,6 +75,7 @@ export function useCloseCashRegister(
         }
         return result;
       } catch (caught: unknown) {
+        if (request !== previewRequest.current) return null;
         setError(
           caught instanceof Error
             ? caught.message
@@ -75,7 +83,7 @@ export function useCloseCashRegister(
         );
         return null;
       } finally {
-        setPreflightLoading(false);
+        if (request === previewRequest.current) setPreflightLoading(false);
       }
     },
     [currentShift?.id, repository, closeType],
@@ -83,6 +91,7 @@ export function useCloseCashRegister(
 
   useEffect(() => {
     void refreshPreview();
+    return () => { previewRequest.current += 1; };
   }, [refreshPreview]);
 
   const resetAuthorization = () => {
@@ -97,6 +106,12 @@ export function useCloseCashRegister(
     setCloseTypeState(type);
   };
 
+  const requiresUsdCount = preview?.requiresUsdCount === true;
+  const usdCents = Number(usdAmount) * 100;
+  const validUsd =
+    !requiresUsdCount ||
+    (usdAmount.trim() !== "" && Number.isFinite(usdCents) && usdCents >= 0 &&
+      Math.abs(usdCents - Math.round(usdCents)) < 1e-7);
   const validAmount =
     amount.trim() !== "" &&
     Number.isFinite(Number(amount)) &&
@@ -113,7 +128,7 @@ export function useCloseCashRegister(
     (discrepancyReason.trim().length >= 5 &&
       /^\d{6}$/.test(authorizationPin));
   const canSubmit =
-    validAmount &&
+    validAmount && validUsd &&
     Boolean(preview?.canClose) &&
     validAuthorization &&
     !loading &&
@@ -122,6 +137,12 @@ export function useCloseCashRegister(
   const setAmount = (value: string) => {
     setAmountState(value);
     setDenominationBreakdown(undefined);
+    resetAuthorization();
+  };
+
+  const setUsdAmount = (value: string) => {
+    setUsdAmountState(value);
+    setUsdDenominationBreakdown(undefined);
     resetAuthorization();
   };
 
@@ -144,12 +165,22 @@ export function useCloseCashRegister(
     resetAuthorization();
   };
 
+  const applyUsdDenominationBreakdown = (
+    entries: CashDenominationCount[],
+    total: number,
+  ) => {
+    setUsdDenominationBreakdown(entries);
+    setUsdAmountState(total.toFixed(2));
+    resetAuthorization();
+  };
+
   const completeClose = async (authorizationNeeded: boolean) => {
     const cardNum = Number(declaredCardAmount) || 0;
     const appNum = Number(declaredAppAmount) || 0;
 
     const closedShift = await cerrarCaja({
       closingAmount: Number(amount) || 0,
+      countedUsd: requiresUsdCount ? Number(usdAmount) : undefined,
       declaredCardAmount: cardNum,
       declaredAppAmount: appNum,
       discrepancyReason: authorizationNeeded
@@ -157,6 +188,7 @@ export function useCloseCashRegister(
         : undefined,
       authorizationPin: authorizationNeeded ? authorizationPin : undefined,
       denominationBreakdown,
+      usdDenominationBreakdown: requiresUsdCount ? usdDenominationBreakdown : undefined,
       closeType,
     });
     setPrintShift(closedShift);
@@ -193,6 +225,7 @@ export function useCloseCashRegister(
       const latestPreview = await refreshPreview(
         {
           cash: Number(amount) || 0,
+          usd: requiresUsdCount ? Number(usdAmount) : undefined,
           card: Number(declaredCardAmount) || 0,
           app: Number(declaredAppAmount) || 0,
         },
@@ -202,6 +235,15 @@ export function useCloseCashRegister(
         if (closeType === 'END_OF_DAY') {
           setBlockersOpen(true);
         }
+        return;
+      }
+      if (Boolean(latestPreview.requiresUsdCount) !== requiresUsdCount) {
+        setAmountState("");
+        setUsdAmountState("");
+        setDenominationBreakdown(undefined);
+        setUsdDenominationBreakdown(undefined);
+        resetAuthorization();
+        setError("El efectivo del turno cambió. Revisa las monedas y vuelve a ingresar el conteo.");
         return;
       }
 
@@ -226,6 +268,7 @@ export function useCloseCashRegister(
       await refreshPreview(
         {
           cash: Number(amount) || 0,
+          usd: requiresUsdCount ? Number(usdAmount) : undefined,
           card: Number(declaredCardAmount) || 0,
           app: Number(declaredAppAmount) || 0,
         },
@@ -241,12 +284,18 @@ export function useCloseCashRegister(
     setCloseType,
     amount,
     setAmount,
+    usdAmount,
+    setUsdAmount,
+    requiresUsdCount,
+    incompleteUsdHistory: preview?.incompleteUsdHistory === true,
     declaredCardAmount,
     setDeclaredCardAmount,
     declaredAppAmount,
     setDeclaredAppAmount,
     applyDenominationBreakdown,
     denominationBreakdown,
+    applyUsdDenominationBreakdown,
+    usdDenominationBreakdown,
     loading,
     preflightLoading,
     error,

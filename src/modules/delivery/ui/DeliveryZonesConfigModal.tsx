@@ -175,6 +175,7 @@ export default function DeliveryZonesConfigModal({
     const targetZone = localConfig.zones.find((z) => z.id === id);
     const updatedConfig: DeliveryRulesConfig = {
       ...localConfig,
+      useZonePricing: true,
       zones: localConfig.zones.filter((z) => z.id !== id),
     };
 

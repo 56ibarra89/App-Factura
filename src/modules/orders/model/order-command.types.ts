@@ -21,6 +21,7 @@ export interface OrderTotals {
 
 export interface CreateOrderCommand
   extends OrderTotals, OrderPromotionSelection {
+  id?: string;
   items: OrderItem[];
   customerId?: string;
   customerName?: string;

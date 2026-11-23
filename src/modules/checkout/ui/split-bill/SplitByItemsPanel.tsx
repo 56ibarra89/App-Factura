@@ -28,6 +28,7 @@ import type {
 interface SplitByItemsPanelProps {
   accounts: SplitBillAccount[];
   accountTotals: SplitBillAccountTotal[];
+  checkoutSelection: SplitBillCheckoutSelection | null;
   activeAccountId: string;
   unassignedItems: OrderItem[];
   unassignedTotal: number;
@@ -42,6 +43,7 @@ interface SplitByItemsPanelProps {
 export default function SplitByItemsPanel({
   accounts,
   accountTotals,
+  checkoutSelection,
   activeAccountId,
   unassignedItems,
   unassignedTotal,
@@ -55,9 +57,9 @@ export default function SplitByItemsPanel({
   const activeAccount = accounts.find(
     (account) => account.id === activeAccountId,
   );
-  const activeTotal = accountTotals.find(
-    (account) => account.id === activeAccountId,
-  )?.total ?? 0;
+  const activeTotal = checkoutSelection?.amount ?? (
+    accountTotals.find((account) => account.id === activeAccountId)?.total ?? 0
+  );
 
   return (
     <Grid container spacing={2}>
@@ -287,16 +289,10 @@ export default function SplitByItemsPanel({
                 variant="contained"
                 color="success"
                 startIcon={<ShoppingCartCheckoutIcon />}
-                disabled={activeAccount.items.length === 0 || activeTotal <= 0}
-                onClick={() =>
-                  onCheckout({
-                    mode: "items",
-                    accountId: activeAccount.id,
-                    accountName: activeAccount.name,
-                    amount: activeTotal,
-                    items: activeAccount.items,
-                  })
-                }
+                disabled={!checkoutSelection || activeTotal <= 0}
+                onClick={() => {
+                  if (checkoutSelection) onCheckout(checkoutSelection);
+                }}
                 sx={{ fontWeight: 800, textTransform: "none" }}
               >
                 Preparar cobro de {activeAccount.name} ({formatCurrency(activeTotal)})

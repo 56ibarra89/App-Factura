@@ -17,6 +17,20 @@ export const cashExpenseGateway: CashExpenseGateway = {
     return apiClient("/cash-expenses", {
       method: "POST",
       body: JSON.stringify(data),
+      validateResponse: (value) => {
+        const expense = value as Partial<CashExpense> | null;
+        if (
+          !expense ||
+          typeof expense.id !== "string" ||
+          (data.id && expense.id !== data.id.toLowerCase()) ||
+          typeof expense.shiftId !== "string" ||
+          typeof expense.amount !== "number" ||
+          !Number.isFinite(expense.amount)
+        ) {
+          throw new Error("No se pudo confirmar el registro del egreso. Intenta nuevamente.");
+        }
+        return expense as CashExpense;
+      },
     });
   },
 

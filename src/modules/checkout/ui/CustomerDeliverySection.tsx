@@ -31,7 +31,8 @@ interface CustomerDeliverySectionProps {
   onCustomerNameChange: (value: string) => void;
   customerPhone: string;
   onCustomerPhoneChange: (value: string) => void;
-  onCustomerSelect: (customer: Customer | null) => void;
+  onCustomerSelect: (customer: Customer) => void;
+  canSearchCustomers: boolean;
   savedPhones?: string[];
   orderType: OrderType;
   onOrderTypeChange: (value: OrderType) => void;
@@ -62,6 +63,7 @@ export default function CustomerDeliverySection({
   customerPhone,
   onCustomerPhoneChange,
   onCustomerSelect,
+  canSearchCustomers,
   savedPhones = [],
   orderType,
   onOrderTypeChange,
@@ -85,6 +87,7 @@ export default function CustomerDeliverySection({
   isFreeDelivery = false,
   manualDelivery = false,
 }: CustomerDeliverySectionProps) {
+  const missingActiveZones = deliveryRules?.useZonePricing === true && activeZones.length === 0;
   return (
     <Box sx={{ mb: 3 }}>
       <Box sx={{ mb: 2 }}>
@@ -92,6 +95,7 @@ export default function CustomerDeliverySection({
           value={customerName}
           onChange={onCustomerNameChange}
           onCustomerSelect={onCustomerSelect}
+          canSearch={canSearchCustomers}
         />
       </Box>
 
@@ -259,7 +263,7 @@ export default function CustomerDeliverySection({
             </Box>
           )}
 
-          {!manualDelivery && !isFreeDelivery &&
+          {!manualDelivery && !isFreeDelivery && !missingActiveZones &&
             deliveryRules?.freeDeliveryEnabled &&
             deliveryRules.freeDeliveryMinAmount > 0 &&
             subTotal !== undefined &&
@@ -365,8 +369,12 @@ export default function CustomerDeliverySection({
                 }
               }}
               size="small"
-              helperText={!isFreeDelivery && !manualDelivery && deliveryCost <= 0 ? "Selecciona una tarifa" : undefined}
-              disabled={isFreeDelivery || manualDelivery}
+              helperText={
+                !isFreeDelivery && !manualDelivery && deliveryCost <= 0
+                  ? missingActiveZones ? "No hay zonas de envío activas" : "Selecciona una tarifa"
+                  : undefined
+              }
+              disabled={isFreeDelivery || manualDelivery || missingActiveZones}
               InputProps={{
                 readOnly: activeZones.length > 0,
               }}

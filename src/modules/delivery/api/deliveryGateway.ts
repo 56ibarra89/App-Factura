@@ -10,8 +10,9 @@ import {
 export interface DeliveryGateway {
   listAvailableDrivers(date?: Date): Promise<DeliveryDriver[]>;
   getStats(date: Date): Promise<DeliveryStat[]>;
-  getDriverOrdersToday(driverId: string): Promise<Order[]>;
+  getDriverOrdersToday(driverId: string, businessDate?: string): Promise<Order[]>;
   getMyDeliveries(): Promise<Order[]>;
+  listDeliveries?(): Promise<Order[]>;
   finalizeOrder(
     orderId: string,
     paymentMethod: string,
@@ -46,9 +47,11 @@ export const deliveryGateway: DeliveryGateway & { listDeliveries(): Promise<Orde
     );
   },
 
-  async getDriverOrdersToday(driverId) {
-    const orders: Parameters<typeof mapBackendOrderToFrontend>[0][] =
-      await apiClient(`/orders/driver/${driverId}/today`);
+  async getDriverOrdersToday(driverId, businessDate = getBusinessDateString()) {
+    const orders = await apiClient(
+      `/orders/driver/${encodeURIComponent(driverId)}/today?date=${encodeURIComponent(businessDate)}`,
+      { validateResponse: validateDeliveries },
+    );
     return orders.map(mapBackendOrderToFrontend);
   },
 

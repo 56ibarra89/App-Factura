@@ -33,7 +33,10 @@ export function useOrderCollectionCommands({
       });
       let persistedOrder: Order | undefined;
 
-      updateOrders((current) => [newOrder, ...current]);
+      updateOrders((current) => [
+        newOrder,
+        ...current.filter((order) => order.id !== newOrder.id),
+      ]);
       try {
         const createdOrder = await gateway.create(newOrder);
         persistedOrder = createdOrder;

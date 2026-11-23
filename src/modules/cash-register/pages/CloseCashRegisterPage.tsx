@@ -133,6 +133,12 @@ export default function CloseCashRegisterPage() {
             onChangeAmount={closeCashRegister.setAmount}
             onApplyBreakdown={closeCashRegister.applyDenominationBreakdown}
             denominationBreakdown={closeCashRegister.denominationBreakdown}
+            requiresUsdCount={closeCashRegister.requiresUsdCount}
+            incompleteUsdHistory={closeCashRegister.incompleteUsdHistory}
+            usdAmount={closeCashRegister.usdAmount}
+            onChangeUsdAmount={closeCashRegister.setUsdAmount}
+            onApplyUsdBreakdown={closeCashRegister.applyUsdDenominationBreakdown}
+            usdDenominationBreakdown={closeCashRegister.usdDenominationBreakdown}
             onSubmit={closeCashRegister.handleSubmit}
             onCancel={closeCashRegister.handleCancel}
             canSubmit={closeCashRegister.canSubmit}

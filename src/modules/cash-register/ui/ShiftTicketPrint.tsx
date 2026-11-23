@@ -27,6 +27,10 @@ const ShiftTicketPrint = ({ shift }: ShiftTicketPrintProps) => {
 
   const difference =
     shift.cashDifference ?? (shift.closingAmount ?? 0) - expectedCash;
+  const denominationGroups = [
+    { symbol: "C$", entries: shift.denominationBreakdown },
+    { symbol: "US$", entries: shift.usdDenominationBreakdown },
+  ];
 
   return (
     <>
@@ -495,17 +499,34 @@ const ShiftTicketPrint = ({ shift }: ShiftTicketPrintProps) => {
           </Box>
         )}
 
-        {shift.denominationBreakdown &&
-          shift.denominationBreakdown.length > 0 && (
-            <Box mb={2}>
+        {shift.cashByCurrency && (
+          <Box mb={2}>
+            <Typography variant="body2" fontFamily="inherit" fontWeight="bold">
+              EFECTIVO POR MONEDA
+            </Typography>
+            <Typography variant="caption" fontFamily="inherit" display="block">
+              C$ {shift.cashByCurrency.countedNio.toFixed(2)} contados | C$ {shift.cashByCurrency.expectedNio.toFixed(2)} esperados
+            </Typography>
+            <Typography variant="caption" fontFamily="inherit" display="block">
+              US$ {shift.cashByCurrency.countedUsd.toFixed(2)} contados | US$ {shift.cashByCurrency.expectedUsd.toFixed(2)} esperados
+            </Typography>
+            <Typography variant="caption" fontFamily="inherit" display="block">
+              Equivalente de dólares contados C${shift.cashByCurrency.countedUsdEquivalentNio.toFixed(2)}
+            </Typography>
+          </Box>
+        )}
+
+        {denominationGroups.map(({ symbol, entries }) =>
+          entries?.some((entry) => entry.quantity > 0) && (
+            <Box key={symbol} mb={2}>
               <Typography
                 variant="body2"
                 fontFamily="inherit"
                 fontWeight="bold"
               >
-                DESGLOSE DEL CONTEO:
+                DESGLOSE DEL CONTEO ({symbol})
               </Typography>
-              {shift.denominationBreakdown
+              {entries
                 .filter((entry) => entry.quantity > 0)
                 .map((entry) => (
                   <Box
@@ -514,17 +535,17 @@ const ShiftTicketPrint = ({ shift }: ShiftTicketPrintProps) => {
                     justifyContent="space-between"
                   >
                     <Typography variant="caption" fontFamily="inherit">
-                      {entry.quantity} x {general.currencySymbol}
+                      {entry.quantity} x {symbol}
                       {entry.denomination.toFixed(2)}
                     </Typography>
                     <Typography variant="caption" fontFamily="inherit">
-                      {general.currencySymbol}
+                      {symbol}
                       {(entry.quantity * entry.denomination).toFixed(2)}
                     </Typography>
                   </Box>
                 ))}
             </Box>
-          )}
+          ))}
 
         {shift.discrepancyReason && (
           <Box mt={2}>

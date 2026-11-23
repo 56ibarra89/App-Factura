@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ordersRealtimeGateway, type Order } from "../../orders";
 import { deliveryGateway } from "../api/deliveryGateway";
+import { isDeliveryVisibleOnDate } from "../model/driverDeliveryDay";
 
 function updatedAt(order: Order) {
   return order.updatedAt?.getTime() ?? 0;
@@ -29,7 +30,7 @@ export function useDeliveryOrders(
     setLoading(true);
 
     const visible = (order: Order) =>
-      order.orderType === "delivery" && order.status !== "cancelled" &&
+      isDeliveryVisibleOnDate(order, businessDate) &&
       (!ownOnly || Boolean(order.driverId));
 
     const load = (followUp = false): Promise<void> => {

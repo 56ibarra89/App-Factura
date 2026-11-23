@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  useCustomerSearch,
-  customerRepository,
-  type Customer,
-} from "../../customers";
+import type { Customer } from "../../customers";
 import type { OrderType } from "../../orders";
 import type {
   CheckoutGateway,
@@ -30,15 +26,16 @@ interface UseCustomerDeliveryFormOptions {
 
 function getPreferredOrRecentPhone(customer: Customer | null): string {
   if (!customer) return "";
+  const defaultPhone = customer.phones?.find((phone) => phone.isDefault);
+  if (defaultPhone) return defaultPhone.phone;
+  if (customer.phone) return customer.phone;
   if (customer.phones?.length) {
-    const defaultPhone = customer.phones.find((p) => p.isDefault);
-    if (defaultPhone) return defaultPhone.phone;
     return [...customer.phones].sort(
       (a, b) =>
         new Date(b.lastUsed).getTime() - new Date(a.lastUsed).getTime(),
     )[0].phone;
   }
-  return customer.phone ?? "";
+  return "";
 }
 
 function getPreferredOrRecentAddress(customer: Customer | null): string {
@@ -65,7 +62,8 @@ export function useCustomerDeliveryForm({
   orderSubTotal,
   gateway,
 }: UseCustomerDeliveryFormOptions) {
-  const { rules: deliveryRules, activeZones, calculateFee } = useDeliveryRules();
+  const { rules: deliveryRules, loading: loadingDeliveryRules, activeZones, calculateFee } = useDeliveryRules();
+  const useZonePricing = deliveryRules.useZonePricing === true;
   const [selectedZone, setSelectedZone] = useState<DeliveryZone | null>(
     initialDeliveryZone ?? null,
   );
@@ -87,15 +85,28 @@ export function useCustomerDeliveryForm({
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(
     initialCustomer,
   );
+  const handleCustomerNameChange = useCallback(
+    (nextName: string) => {
+      setCustomerName(nextName);
+      if (
+        selectedCustomer &&
+        selectedCustomer.name.trim().toLowerCase() !== nextName.trim().toLowerCase()
+      ) {
+        setSelectedCustomer(null);
+        setCustomerPhone("");
+        setCustomerAddress("");
+      }
+    },
+    [selectedCustomer],
+  );
 
   const [drivers, setDrivers] = useState<DeliveryDriver[]>([]);
   const [deliveryPrices, setDeliveryPrices] = useState<string[]>([]);
   const [driverStats, setDriverStats] = useState<DeliveryDriverStats[]>([]);
   const [loadingDrivers, setLoadingDrivers] = useState(false);
 
-  const { saveCustomer } = useCustomerSearch();
-
   useEffect(() => {
+    if (!open || orderType !== "delivery" || loadingDeliveryRules || useZonePricing) return;
     let active = true;
     void gateway
       .getDeliveryPrices()
@@ -109,7 +120,7 @@ export function useCustomerDeliveryForm({
     return () => {
       active = false;
     };
-  }, [gateway]);
+  }, [gateway, loadingDeliveryRules, open, orderType, useZonePricing]);
 
   useEffect(() => {
     if (orderType !== "delivery") return;
@@ -176,11 +187,13 @@ export function useCustomerDeliveryForm({
       if (currentZone) {
         const feeInfo = calculateFee(orderSubTotal ?? 0, currentZone.id);
         setDeliveryCost(feeInfo.customerFee);
+      } else if (useZonePricing) {
+        setDeliveryCost(0);
       }
     } else {
       setDeliveryCost(0);
     }
-  }, [orderType, selectedZone, activeZones, orderSubTotal, calculateFee]);
+  }, [orderType, selectedZone, activeZones, orderSubTotal, calculateFee, useZonePricing]);
 
   const handleZoneSelect = useCallback(
     (zone: DeliveryZone | null) => {
@@ -195,17 +208,17 @@ export function useCustomerDeliveryForm({
 
   const isFreeDelivery = Boolean(
     orderType === "delivery" &&
+      (!useZonePricing || activeZones.length > 0) &&
       deliveryRules.freeDeliveryEnabled &&
       deliveryRules.freeDeliveryMinAmount > 0 &&
       (orderSubTotal ?? 0) >= deliveryRules.freeDeliveryMinAmount,
   );
 
   const handleCustomerSelect = useCallback(
-    (customer: Customer | null) => {
+    (customer: Customer) => {
+      setCustomerName(customer.name);
+      if (customer.id === selectedCustomer?.id) return;
       setSelectedCustomer(customer);
-      if (!customer) {
-        return;
-      }
 
       setCustomerPhone((currentPhone) => {
         const trimmedCurrent = currentPhone.trim();
@@ -223,19 +236,23 @@ export function useCustomerDeliveryForm({
           return trimmedCurrent;
         }
 
-        return getPreferredOrRecentPhone(customer) || trimmedCurrent;
+        return getPreferredOrRecentPhone(customer) || (selectedCustomer ? "" : trimmedCurrent);
       });
 
-      if (orderType === "delivery") {
-        setCustomerAddress(getPreferredOrRecentAddress(customer));
-      }
+      setCustomerAddress(getPreferredOrRecentAddress(customer));
     },
-    [orderType],
+    [selectedCustomer],
   );
+
+  const rememberSavedCustomer = useCallback((customer: Customer) => {
+    setSelectedCustomer(customer);
+    setCustomerName(customer.name);
+  }, []);
 
   const savedPhones = useMemo(() => {
     if (!selectedCustomer) return [];
-    const phonesList: string[] = [];
+    const preferredPhone = getPreferredOrRecentPhone(selectedCustomer).trim();
+    const phonesList = preferredPhone ? [preferredPhone] : [];
     if (selectedCustomer.phones?.length) {
       const sorted = [...selectedCustomer.phones].sort((a, b) => {
         if (a.isDefault && !b.isDefault) return -1;
@@ -278,45 +295,9 @@ export function useCustomerDeliveryForm({
     [selectedCustomer],
   );
 
-  const persistCustomer = useCallback(async () => {
-    const trimmedName = customerName.trim();
-    const trimmedPhone = customerPhone.trim();
-    if (!trimmedName && !trimmedPhone) return null;
-
-    const nameToSave = trimmedName || `Cliente ${trimmedPhone}`;
-
-    if (selectedCustomer?.id) {
-      try {
-        const customer = await customerRepository.update({
-          id: selectedCustomer.id,
-          name: nameToSave,
-          phone: trimmedPhone || undefined,
-          address: orderType === "delivery" ? customerAddress?.trim() : undefined,
-        });
-        return { customer, isNew: false };
-      } catch (err) {
-        console.error("Error actualizando cliente en persistCustomer:", err);
-        throw err;
-      }
-    }
-
-    return saveCustomer(
-      nameToSave,
-      orderType === "delivery" ? customerAddress : undefined,
-      trimmedPhone || undefined,
-    );
-  }, [
-    customerAddress,
-    customerName,
-    customerPhone,
-    orderType,
-    saveCustomer,
-    selectedCustomer,
-  ]);
-
   return {
     customerName,
-    setCustomerName,
+    setCustomerName: handleCustomerNameChange,
     customerPhone,
     setCustomerPhone,
     orderType,
@@ -325,6 +306,7 @@ export function useCustomerDeliveryForm({
     setCustomerAddress,
     handleCustomerSelect,
     selectedCustomer,
+    rememberSavedCustomer,
     savedPhones,
     savedAddresses,
     drivers,
@@ -333,9 +315,8 @@ export function useCustomerDeliveryForm({
     setSelectedDriverId,
     deliveryCost,
     setDeliveryCost,
-    deliveryPrices,
+    deliveryPrices: useZonePricing ? [] : deliveryPrices,
     loadingDrivers,
-    persistCustomer,
     selectedZone,
     setSelectedZone: handleZoneSelect,
     deliveryRules,

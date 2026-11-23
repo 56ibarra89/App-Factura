@@ -67,5 +67,6 @@ export { default as KdsPage } from "./pages/KdsPage";
 export { default as KitchenModifierChips } from "./ui/KitchenModifierChips";
 export { KdsCard } from "./ui/kds/KdsCard";
 export { KdsKanbanBoard } from "./ui/kds/KdsKanbanBoard";
+export { InvoiceCancellationDialogs } from "./ui/InvoiceCancellationDialogs";
 export { useKdsAudioAlert } from "./hooks/useKdsAudioAlert";
 export { getTicketUrgency } from "./utils/timeUrgency";

@@ -36,7 +36,7 @@ interface Props {
   shift: Shift | null;
   onClose: () => void;
   onPrint: (shift: Shift) => void;
-  onOpenDenominations: (denominations: CashDenominationCount[]) => void;
+  onOpenDenominations: (denominations: CashDenominationCount[], currency: "NIO" | "USD") => void;
 }
 
 export function ShiftDetailDialog({
@@ -350,11 +350,11 @@ export function ShiftDetailDialog({
                         variant="outlined"
                         startIcon={<CalculateIcon />}
                         onClick={() =>
-                          onOpenDenominations(shift.denominationBreakdown || [])
+                          onOpenDenominations(shift.denominationBreakdown || [], "NIO")
                         }
                         sx={{ textTransform: "none", fontSize: "0.75rem" }}
                       >
-                        Ver denominaciones
+                        {shift.cashByCurrency ? "Denominaciones C$" : "Ver denominaciones"}
                       </Button>
                     )}
                 </Box>
@@ -405,6 +405,31 @@ export function ShiftDetailDialog({
                     </Typography>
                   </Grid>
                 </Grid>
+                {shift.cashByCurrency && (
+                  <Stack spacing={0.7} mt={1.5}>
+                    <Typography variant="body2">
+                      Córdobas esperados C${shift.cashByCurrency.expectedNio.toFixed(2)} · Contados C${shift.cashByCurrency.countedNio.toFixed(2)}
+                    </Typography>
+                    <Typography variant="body2">
+                      Dólares esperados US${shift.cashByCurrency.expectedUsd.toFixed(2)} · Contados US${shift.cashByCurrency.countedUsd.toFixed(2)}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      Equivalente de dólares contados C${shift.cashByCurrency.countedUsdEquivalentNio.toFixed(2)}
+                    </Typography>
+                    {shift.usdDenominationBreakdown && shift.usdDenominationBreakdown.length > 0 && (
+                      <Box>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          startIcon={<CalculateIcon />}
+                          onClick={() => onOpenDenominations(shift.usdDenominationBreakdown || [], "USD")}
+                        >
+                          Denominaciones US$
+                        </Button>
+                      </Box>
+                    )}
+                  </Stack>
+                )}
               </Paper>
 
               {/* PILAR 2: Vouchers de Tarjeta (POS) */}

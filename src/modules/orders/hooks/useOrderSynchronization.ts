@@ -83,6 +83,7 @@ export function reconcileOrders(
   backendOrders: readonly Order[],
   hiddenOrderIds: readonly string[],
   now = Date.now(),
+  ordersAtRequestStart?: ReadonlyMap<string, Order>,
 ): Order[] {
   const localOrderById = new Map(
     currentOrders.map((order) => [order.id, order] as const),
@@ -94,7 +95,12 @@ export function reconcileOrders(
       return sanitizeLinkedTables(rawBackendOrder);
     }
 
-    if (isLocalOrderNewer(localOrder, rawBackendOrder)) {
+    if (
+      isLocalOrderNewer(localOrder, rawBackendOrder) ||
+      (ordersAtRequestStart &&
+        localOrder !== ordersAtRequestStart.get(localOrder.id) &&
+        !isLocalOrderNewer(rawBackendOrder, localOrder))
+    ) {
       return localOrder;
     }
 
@@ -105,8 +111,8 @@ export function reconcileOrders(
   const recentLocalOrders = currentOrders.filter(
     (order) =>
       !backendOrderIds.has(order.id) &&
-      now - new Date(order.timestamp).getTime() <
-        RECENT_LOCAL_ORDER_WINDOW_MS,
+      ((ordersAtRequestStart && order !== ordersAtRequestStart.get(order.id)) ||
+        now - new Date(order.timestamp).getTime() < RECENT_LOCAL_ORDER_WINDOW_MS),
   );
   const hiddenIds = new Set(hiddenOrderIds);
 
@@ -178,11 +184,7 @@ export function useOrderSynchronization({
     let realtimeWarningShown = false;
     let hiddenOrderIds: string[] = [];
     let fallbackIntervalId: number | undefined;
-    let realtimeMutationSeq = 0;
-    const realtimeEntriesByOrderId = new Map<
-      string,
-      { seq: number; order: Order }
-    >();
+    let pendingRealtimeOrders: Map<string, Order> | undefined;
 
     const loadOrders = async () => {
       if (loading) {
@@ -191,7 +193,11 @@ export function useOrderSynchronization({
       }
       loading = true;
       reloadRequested = false;
-      const requestStartSeq = realtimeMutationSeq;
+      const realtimeEntriesByOrderId = new Map<string, Order>();
+      const ordersAtRequestStart = new Map(
+        ordersRef.current.map((order) => [order.id, order] as const),
+      );
+      pendingRealtimeOrders = realtimeEntriesByOrderId;
 
       try {
         const hiddenOrderIdsPromise = canReadHiddenOrders
@@ -204,7 +210,7 @@ export function useOrderSynchronization({
                   );
                   preferencesWarningShown = true;
                 }
-                return [];
+                return hiddenOrderIds;
               })
           : Promise.resolve([] as string[]);
         const [backendOrders, loadedHiddenOrderIds] = await Promise.all([
@@ -215,35 +221,29 @@ export function useOrderSynchronization({
         if (!active) return;
         hiddenOrderIds = loadedHiddenOrderIds;
 
-        // Si llegaron eventos en tiempo real mientras la petición HTTP estaba en vuelo,
-        // preservar la versión en tiempo real salvo que el snapshot HTTP tenga un updatedAt estrictamente posterior.
-        const effectiveBackendOrders = backendOrders.map((backendOrder) => {
-          const realtimeEntry = realtimeEntriesByOrderId.get(backendOrder.id);
-          if (!realtimeEntry || realtimeEntry.seq <= requestStartSeq) {
-            return backendOrder;
+        const effectiveOrders = new Map(
+          backendOrders.map((order) => [order.id, order] as const),
+        );
+        for (const [id, realtimeOrder] of realtimeEntriesByOrderId) {
+          const httpOrder = effectiveOrders.get(id);
+          if (!httpOrder || !isLocalOrderNewer(httpOrder, realtimeOrder)) {
+            effectiveOrders.set(id, realtimeOrder);
           }
-          const realtimeVersion = getOrderVersionTimestamp(realtimeEntry.order);
-          const backendVersion = getOrderVersionTimestamp(backendOrder);
-          if (
-            realtimeVersion !== null &&
-            backendVersion !== null &&
-            backendVersion > realtimeVersion
-          ) {
-            return backendOrder;
-          }
-          return realtimeEntry.order;
-        });
+        }
 
         updateOrders((current) =>
           reconcileOrders(
             current,
-            effectiveBackendOrders,
+            [...effectiveOrders.values()],
             loadedHiddenOrderIds,
+            Date.now(),
+            ordersAtRequestStart,
           ),
         );
       } catch (error: unknown) {
         console.error("Failed to load orders from backend", error);
       } finally {
+        pendingRealtimeOrders = undefined;
         loading = false;
         if (active && reloadRequested) {
           reloadRequested = false;
@@ -269,11 +269,16 @@ export function useOrderSynchronization({
 
     const handleRealtimeOrder = ({ order }: OrderRealtimeEvent) => {
       if (!active) return;
-      realtimeMutationSeq += 1;
-      realtimeEntriesByOrderId.set(order.id, {
-        seq: realtimeMutationSeq,
-        order,
-      });
+      const buffered = pendingRealtimeOrders?.get(order.id);
+      if (
+        pendingRealtimeOrders &&
+        (!buffered || !isLocalOrderNewer(buffered, order))
+      ) {
+        pendingRealtimeOrders.set(
+          order.id,
+          resolveSynchronizedTableState(buffered, order),
+        );
+      }
       updateOrders((current) =>
         reconcileRealtimeOrder(current, order, hiddenOrderIds),
       );
@@ -303,6 +308,8 @@ export function useOrderSynchronization({
 
     return () => {
       active = false;
+      pendingRealtimeOrders?.clear();
+      pendingRealtimeOrders = undefined;
       stopFallbackPolling();
       unsubscribe();
     };

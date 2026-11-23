@@ -258,9 +258,8 @@ export const ComboFormDialog = ({
       name: form.name.trim(),
       description: form.description.trim(),
       isCombo: true,
-      comboPrice: parsedPrice,
       hasMultipleSizes: false,
-      prices: [{ size: "único", price: parsedPrice }],
+      prices: [{ size: editing?.product.prices[0]?.size ?? "único", price: parsedPrice }],
       comboGroups: form.comboGroups.map((g) => ({
         id: g.id,
         name: g.name.trim(),

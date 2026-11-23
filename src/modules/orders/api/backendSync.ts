@@ -602,10 +602,11 @@ export async function syncUpdateTables(
   orderId: string,
   linkedTables: string[],
 ) {
-  await apiClient(`/orders/${orderId}/tables`, {
+  const response = await apiClient(`/orders/${orderId}/tables`, {
     method: "PATCH",
     body: JSON.stringify({ tableIds: linkedTables }),
   });
+  return mapBackendOrderToFrontend(response);
 }
 
 export async function syncAssignOrderWaiter(

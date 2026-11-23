@@ -1049,7 +1049,9 @@ export default function DriverDeliveriesPage() {
                 <CardActions
                   sx={{ p: 2, pt: 0, justifyContent: "space-between" }}
                 >
-                  {order.status !== "delivered" && order.status !== "paid" ? (
+                  {order.status !== "delivered" &&
+                  order.status !== "paid" &&
+                  !order.deliveredAt ? (
                     (() => {
                       const isReady = isOrderReadyForDelivery(order);
                       const hasStartedRoute = Boolean(order.deliveryStartedAt);
@@ -1106,7 +1108,10 @@ export default function DriverDeliveriesPage() {
                         buttonContent
                       );
                     })()
-                  ) : order.status === "delivered" ? (
+                  ) : order.status === "delivered" ||
+                    (order.status !== "paid" &&
+                      order.status !== "cancelled" &&
+                      Boolean(order.deliveredAt)) ? (
                     hasPermission(PERMISSIONS.ORDERS_FINALIZE) ? (
                       <Button
                         fullWidth
@@ -1207,7 +1212,7 @@ export default function DriverDeliveriesPage() {
                 Resumen de Caja del Motorizado ({selectedDriverName})
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                {completedOrders.length} entregas realizadas el día de hoy
+                {completedOrders.length} entregas cobradas hoy
               </Typography>
             </Box>
           </Box>

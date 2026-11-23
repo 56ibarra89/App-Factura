@@ -3,7 +3,6 @@ import type { Dispatch, SetStateAction } from "react";
 import type { OrderCommands } from "../../orders";
 import type {
   Mesa,
-  MesaEstado,
   TableSelectMode,
 } from "../model/table.types";
 import type { Order } from "../../orders";
@@ -15,11 +14,7 @@ interface UseMesaTransferActionsOptions {
   >;
   activeOrder?: Order | null;
   mesas: Mesa[];
-  tableStatusMap: Record<string, MesaEstado>;
-  setTableStatus(
-    tableId: string,
-    status: MesaEstado,
-  ): Promise<void>;
+  refreshMesas(): Promise<void>;
   moveOrder: OrderCommands["moveOrder"];
   unirMesas: OrderCommands["unirMesas"];
   openTableSelect(mode: TableSelectMode): void;
@@ -30,25 +25,11 @@ export function useMesaTransferActions({
   setSelectedMesaId,
   activeOrder,
   mesas,
-  tableStatusMap,
-  setTableStatus,
+  refreshMesas,
   moveOrder,
   unirMesas,
   openTableSelect,
 }: UseMesaTransferActionsOptions) {
-  const clearTableStatus = useCallback(
-    (tablesToClear: string[]) => {
-      tablesToClear.forEach((tableId) => {
-        if (tableStatusMap[tableId] === "ocupado") {
-          void setTableStatus(tableId, "disponible").catch((error: unknown) => {
-            console.error("Error liberando mesa tras traslado:", error);
-          });
-        }
-      });
-    },
-    [setTableStatus, tableStatusMap],
-  );
-
   const handleUnirMesas = useCallback(() => {
     if (selectedMesaId) {
       openTableSelect("unir");
@@ -61,21 +42,8 @@ export function useMesaTransferActions({
     }
   }, [openTableSelect, selectedMesaId]);
 
-  const occupyTables = useCallback(
-    (tableIds: string[]) => {
-      tableIds.forEach((tableId) => {
-        if (tableStatusMap[tableId] !== "ocupado") {
-          void setTableStatus(tableId, "ocupado").catch((error: unknown) => {
-            console.error("Error ocupando mesas tras unión/traslado:", error);
-          });
-        }
-      });
-    },
-    [setTableStatus, tableStatusMap],
-  );
-
   const handleTableSelectConfirm = useCallback(
-    (
+    async (
       targetTableId: string | string[],
       mode: TableSelectMode,
       onDialogClose: () => void,
@@ -83,12 +51,8 @@ export function useMesaTransferActions({
       if (!selectedMesaId) return;
 
       if (mode === "unir") {
-        unirMesas(selectedMesaId, targetTableId);
-        occupyTables(
-          Array.isArray(targetTableId)
-            ? targetTableId
-            : [targetTableId],
-        );
+        await unirMesas(selectedMesaId, targetTableId);
+        await refreshMesas();
         onDialogClose();
         return;
       }
@@ -121,25 +85,19 @@ export function useMesaTransferActions({
         );
       }
 
-      moveOrder(selectedMesaId, finalTarget);
+      await moveOrder(selectedMesaId, finalTarget);
 
       const newTables = Array.isArray(finalTarget)
         ? finalTarget
         : [finalTarget];
-      clearTableStatus(
-        uniqueSourceTables.filter(
-          (tableId) => !newTables.includes(tableId),
-        ),
-      );
-      occupyTables(newTables);
+      await refreshMesas();
       setSelectedMesaId(newTables[0]);
       onDialogClose();
     },
     [
       activeOrder,
-      clearTableStatus,
       moveOrder,
-      occupyTables,
+      refreshMesas,
       selectedMesaId,
       setSelectedMesaId,
       unirMesas,
@@ -164,7 +122,6 @@ export function useMesaTransferActions({
   );
 
   return {
-    clearTableStatus,
     handleUnirMesas,
     handleMoverPedido,
     handleTableSelectConfirm,

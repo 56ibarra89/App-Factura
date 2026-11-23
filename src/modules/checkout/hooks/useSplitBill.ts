@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  isDeliveryChargeOrderItem,
+  isPackagingOrderItem,
   isSplitBillCreditOrderItem,
   isSplitBillOrderItem,
   type OrderItem,
@@ -7,6 +9,7 @@ import {
 import {
   calculateItemSplitTotals,
   createSplitBillAccounts,
+  MAX_EQUAL_SPLIT_ACCOUNTS,
   roundMoney,
   splitTotalEqually,
   takeReusableAccountNumber,
@@ -25,7 +28,9 @@ interface UseSplitBillOptions {
   taxAmount?: number;
 }
 
-const MAX_EQUAL_SPLIT_ACCOUNTS = 12;
+function isSupplementalCharge(item: OrderItem): boolean {
+  return isPackagingOrderItem(item) || isDeliveryChargeOrderItem(item);
+}
 
 function deriveEqualAccountIdentities(
   items: readonly OrderItem[],
@@ -80,7 +85,7 @@ function deriveEqualAccountIdentities(
   for (
     let accountNumber = 1;
     remainingIdentities.length < remainingCount &&
-    accountNumber <= totalSlotsNeeded + MAX_EQUAL_SPLIT_ACCOUNTS;
+    accountNumber <= totalSlotsNeeded;
     accountNumber += 1
   ) {
     if (!paidNumbers.has(accountNumber)) {
@@ -95,7 +100,7 @@ function deriveEqualAccountIdentities(
 }
 
 function isSameSplitItem(a: OrderItem, b: OrderItem): boolean {
-  if (a.id !== undefined && b.id !== undefined && a.id === b.id) return true;
+  if (a.id !== undefined && b.id !== undefined) return a.id === b.id;
   return (
     a.name === b.name &&
     a.price === b.price &&
@@ -294,6 +299,10 @@ export function useSplitBill({
   const [equalAccountIdentities, setEqualAccountIdentities] = useState(
     initialEqualIdentities,
   );
+  const preparedEqualPlan = useRef<{
+    selection: SplitBillCheckoutSelection;
+    identities: typeof initialEqualIdentities;
+  } | null>(null);
   const [accounts, setAccounts] = useState<SplitBillAccount[]>(() =>
     createSplitBillAccounts(),
   );
@@ -307,8 +316,24 @@ export function useSplitBill({
   useEffect(() => {
     if (lastCreditSignatureRef.current === creditItemsSignature) return;
     lastCreditSignatureRef.current = creditItemsSignature;
+    const prepared = preparedEqualPlan.current;
+    preparedEqualPlan.current = null;
+    if (
+      prepared &&
+      items.some(
+        (item) =>
+          isSplitBillCreditOrderItem(item) &&
+          item.name.toLowerCase() ===
+            `abono subcuenta (${prepared.selection.accountName})`.toLowerCase(),
+      )
+    ) {
+      setEqualAccountIdentities(
+        prepared.identities.filter((account) => account.id !== prepared.selection.accountId),
+      );
+      return;
+    }
     setEqualAccountIdentities(initialEqualIdentities);
-  }, [creditItemsSignature, initialEqualIdentities]);
+  }, [creditItemsSignature, initialEqualIdentities, items]);
 
   useEffect(() => {
     setAccounts((current) => clampAccountsToSourceItems(items, current));
@@ -322,6 +347,20 @@ export function useSplitBill({
     () => calculateItemSplitTotals(accounts, unassignedItems, totalAmount),
     [accounts, totalAmount, unassignedItems],
   );
+  const itemCheckoutSelection = useMemo<SplitBillCheckoutSelection | null>(() => {
+    const active = itemSplit.accounts.find((account) => account.id === activeAccountId);
+    if (!active?.items.some((item) => !isSupplementalCharge(item))) return null;
+
+    const remaining = deriveUnassignedItems(items, [active]);
+    const settles = remaining.every(isSupplementalCharge);
+    return {
+      mode: "items",
+      accountId: active.id,
+      accountName: active.name,
+      amount: settles ? roundMoney(totalAmount) : active.total,
+      items: settles ? [...active.items, ...remaining] : active.items,
+    };
+  }, [activeAccountId, itemSplit.accounts, items, totalAmount]);
   const equalAccounts = useMemo(
     () => {
       if (equalAccountIdentities.length === 0) return [];
@@ -543,7 +582,11 @@ export function useSplitBill({
   }, []);
 
   const setEqualPeopleCount = useCallback((count: number) => {
-    const safeCount = Math.min(100, Math.max(1, Math.trunc(count)));
+    if (!Number.isFinite(count)) return;
+    const safeCount = Math.min(
+      MAX_EQUAL_SPLIT_ACCOUNTS,
+      Math.max(1, Math.trunc(count)),
+    );
     setEqualAccountIdentities((current) => {
       if (safeCount <= current.length) return current.slice(0, safeCount);
       const additions = Array.from(
@@ -560,6 +603,15 @@ export function useSplitBill({
       return [...current, ...additions];
     });
   }, []);
+
+  const prepareCheckout = useCallback(
+    (selection: SplitBillCheckoutSelection) => {
+      preparedEqualPlan.current = selection.mode === "equal"
+        ? { selection, identities: equalAccountIdentities }
+        : null;
+    },
+    [equalAccountIdentities],
+  );
 
   const completeCheckout = useCallback(
     (selection: SplitBillCheckoutSelection) => {
@@ -591,8 +643,10 @@ export function useSplitBill({
     setMode,
     equalPeopleCount: equalAccountIdentities.length,
     setEqualPeopleCount,
+    prepareCheckout,
     accounts,
     itemAccountTotals: itemSplit.accounts,
+    itemCheckoutSelection,
     unassignedItems,
     unassignedTotal: itemSplit.unassignedTotal,
     activeAccountId,

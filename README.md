@@ -130,7 +130,7 @@ docker run -p 5173:5173 pizza-frontend
 
 | Comando | Descripción |
 | :--- | :--- |
-| `npm run dev` | Inicia Vite + Electron en modo desarrollo con recarga en caliente (`HMR`). |
+| `npm run dev` | Inicia Vite + Electron en modo desarrollo. HMR está desactivado para conservar la política CSP. Puedes recargar la ventana para ver los cambios del renderer. |
 | `npm run build:web` | Compila la versión Web de producción en la carpeta `dist/`. |
 | `npm run build` | Verifica tipos (`tsc`), compila el proyecto y empaqueta el instalador de Windows (`electron-builder`). |
 | `npm test` | Ejecuta las pruebas automáticas de fronteras de arquitectura y contratos (`tests/architecture-and-contracts.test.mjs`). |
@@ -252,7 +252,7 @@ docker run -p 5173:5173 pizza-frontend
 
 | Command | Description |
 | :--- | :--- |
-| `npm run dev` | Starts Vite + Electron in development mode with Hot Module Replacement (`HMR`). |
+| `npm run dev` | Starts Vite + Electron in development mode. HMR is disabled to preserve the CSP. Reload the window to see renderer changes. |
 | `npm run build:web` | Builds the production Web bundle into `dist/`. |
 | `npm run build` | Type-checks (`tsc`), builds the app, and packages the Windows installer (`electron-builder`). |
 | `npm test` | Runs the automated architecture and contract test suite (`tests/architecture-and-contracts.test.mjs`). |

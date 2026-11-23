@@ -21,23 +21,26 @@ import {
 
 interface Props {
   value?: CashDenominationCount[];
+  currency?: "NIO" | "USD";
   disabled?: boolean;
   onApply: (entries: CashDenominationCount[], total: number) => void;
 }
 
-export function CashDenominationDialog({ value, disabled, onApply }: Props) {
+export function CashDenominationDialog({ value, currency = "NIO", disabled, onApply }: Props) {
   const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<CashDenominationCount[]>(
-    value ?? createEmptyDenominationBreakdown(),
+    value ?? createEmptyDenominationBreakdown(currency),
   );
   const total = useMemo(() => calculateDenominationTotal(entries), [entries]);
+  const symbol = currency === "USD" ? "US$" : "C$";
+  const billThreshold = currency === "USD" ? 1 : 10;
   const denominationGroups = [
-    { title: "Billetes", entries: entries.filter((entry) => entry.denomination >= 10) },
-    { title: "Monedas", entries: entries.filter((entry) => entry.denomination < 10) },
+    { title: "Billetes", entries: entries.filter((entry) => entry.denomination >= billThreshold) },
+    { title: "Monedas", entries: entries.filter((entry) => entry.denomination < billThreshold) },
   ];
 
   const openDialog = () => {
-    setEntries(value ?? createEmptyDenominationBreakdown());
+    setEntries(value ?? createEmptyDenominationBreakdown(currency));
     setOpen(true);
   };
 
@@ -61,10 +64,10 @@ export function CashDenominationDialog({ value, disabled, onApply }: Props) {
         size="small"
         sx={{ borderRadius: 1.5 }}
       >
-        Contar por denominaciones
+        Contar por denominaciones {currency === "USD" && " (USD)"}
       </Button>
       <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="md">
-        <DialogTitle>Conteo rápido de efectivo</DialogTitle>
+        <DialogTitle>Conteo rápido de efectivo en {currency === "USD" ? "dólares" : "córdobas"}</DialogTitle>
         <DialogContent>
           <Typography color="text.secondary" mb={2}>
             Indica cuántos billetes o monedas tienes de cada denominación.
@@ -80,7 +83,7 @@ export function CashDenominationDialog({ value, disabled, onApply }: Props) {
                     <Grid key={entry.denomination} size={{ xs: 12, sm: 6 }}>
                       <Box display="grid" gridTemplateColumns="1fr 110px 1fr" gap={2} alignItems="center">
                         <Typography fontWeight={700}>
-                          C${entry.denomination.toFixed(entry.denomination < 1 ? 2 : 0)}
+                          {symbol}{entry.denomination.toFixed(entry.denomination < 1 ? 2 : 0)}
                         </Typography>
                         <TextField
                           label="Cantidad"
@@ -94,7 +97,7 @@ export function CashDenominationDialog({ value, disabled, onApply }: Props) {
                           inputProps={{ min: 0, step: 1 }}
                         />
                         <Typography textAlign="right" sx={{ fontVariantNumeric: "tabular-nums" }}>
-                          C${(entry.denomination * entry.quantity).toFixed(2)}
+                          {symbol}{(entry.denomination * entry.quantity).toFixed(2)}
                         </Typography>
                       </Box>
                     </Grid>
@@ -107,7 +110,7 @@ export function CashDenominationDialog({ value, disabled, onApply }: Props) {
           <Box display="flex" justifyContent="space-between">
             <Typography variant="h6" fontWeight={800}>Total contado</Typography>
             <Typography variant="h5" fontWeight={900} color="primary.main">
-              C${total.toFixed(2)}
+              {symbol}{total.toFixed(2)}
             </Typography>
           </Box>
         </DialogContent>

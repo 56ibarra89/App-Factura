@@ -77,7 +77,7 @@ export interface OrderFinalizationGateway {
 }
 
 export interface OrderTablesGateway {
-  updateTables(orderId: string, linkedTables: string[]): Promise<void>;
+  updateTables(orderId: string, linkedTables: string[]): Promise<Order>;
 }
 
 export interface OrderWaiterGateway {

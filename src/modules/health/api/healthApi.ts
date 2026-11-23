@@ -12,7 +12,7 @@ export const checkBackendHealthApi = async (
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const response = await fetch(`${baseUrl}/health`, {
+    const response = await fetch(`${baseUrl}/health/ready`, {
       method: "GET",
       signal: controller.signal,
       cache: "no-store",
@@ -21,7 +21,19 @@ export const checkBackendHealthApi = async (
       },
     });
     clearTimeout(timeoutId);
-    return response.ok || (response.status >= 200 && response.status < 400);
+    if (!response.ok) {
+      return false;
+    }
+    const contentType = response.headers?.get?.("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      const payload = (await response.json().catch(() => null)) as
+        | { status?: string; database?: string }
+        | null;
+      if (payload && payload.status && payload.status !== "ok") {
+        return false;
+      }
+    }
+    return true;
   } catch {
     clearTimeout(timeoutId);
     return false;

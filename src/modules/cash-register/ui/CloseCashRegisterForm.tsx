@@ -1,4 +1,5 @@
 import {
+  Alert,
   Box,
   Button,
   CircularProgress,
@@ -33,6 +34,12 @@ interface Props {
   onChangeDeclaredAppAmount: (value: string) => void;
   onApplyBreakdown: (entries: CashDenominationCount[], total: number) => void;
   denominationBreakdown?: CashDenominationCount[];
+  requiresUsdCount: boolean;
+  incompleteUsdHistory: boolean;
+  usdAmount: string;
+  onChangeUsdAmount: (value: string) => void;
+  onApplyUsdBreakdown: (entries: CashDenominationCount[], total: number) => void;
+  usdDenominationBreakdown?: CashDenominationCount[];
   onSubmit: () => void;
   onCancel: () => void;
   canSubmit: boolean;
@@ -56,6 +63,12 @@ export function CloseCashRegisterForm({
   onChangeDeclaredAppAmount,
   onApplyBreakdown,
   denominationBreakdown,
+  requiresUsdCount,
+  incompleteUsdHistory,
+  usdAmount,
+  onChangeUsdAmount,
+  onApplyUsdBreakdown,
+  usdDenominationBreakdown,
   onSubmit,
   onCancel,
   canSubmit,
@@ -225,9 +238,17 @@ export function CloseCashRegisterForm({
               </Typography>
               <Stack spacing={0.75}>
                 <Stack direction="row" justifyContent="space-between">
-                  <Typography variant="body2" color="text.secondary">Efectivo</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {requiresUsdCount ? "Efectivo en córdobas" : "Efectivo"}
+                  </Typography>
                   <Typography variant="body2" fontWeight={700}>C${cashAmount.toFixed(2)}</Typography>
                 </Stack>
+                {requiresUsdCount && (
+                  <Stack direction="row" justifyContent="space-between">
+                    <Typography variant="body2" color="text.secondary">Efectivo en dólares</Typography>
+                    <Typography variant="body2" fontWeight={700}>US${parseAmount(usdAmount).toFixed(2)}</Typography>
+                  </Stack>
+                )}
                 <Stack direction="row" justifyContent="space-between">
                   <Typography variant="body2" color="text.secondary">Vouchers</Typography>
                   <Typography variant="body2" fontWeight={700}>C${cardAmount.toFixed(2)}</Typography>
@@ -238,7 +259,9 @@ export function CloseCashRegisterForm({
                 </Stack>
                 <Divider />
                 <Stack direction="row" justifyContent="space-between" alignItems="baseline">
-                  <Typography variant="subtitle2" fontWeight={800}>Total declarado</Typography>
+                  <Typography variant="subtitle2" fontWeight={800}>
+                    {requiresUsdCount ? "Total en córdobas sin convertir USD" : "Total declarado"}
+                  </Typography>
                   <Typography
                     variant="h5"
                     fontWeight={900}
@@ -282,12 +305,13 @@ export function CloseCashRegisterForm({
                 </Stack>
                 <CashDenominationDialog
                   value={denominationBreakdown}
-                  disabled={loading}
+                  disabled={loading || incompleteUsdHistory}
                   onApply={onApplyBreakdown}
                 />
               </Stack>
               <TextField
                 size="small"
+                label={requiresUsdCount ? "Córdobas contados" : undefined}
                 placeholder="0.00"
                 type="number"
                 value={amount}
@@ -306,6 +330,35 @@ export function CloseCashRegisterForm({
                   ),
                 }}
               />
+              {requiresUsdCount && (
+                <Stack spacing={1} mt={2} alignItems="flex-start">
+                  <CashDenominationDialog
+                    currency="USD"
+                    value={usdDenominationBreakdown}
+                    disabled={loading}
+                    onApply={onApplyUsdBreakdown}
+                  />
+                  <TextField
+                    size="small"
+                    label="Dólares contados"
+                    placeholder="0.00"
+                    type="number"
+                    value={usdAmount}
+                    onChange={(event) => onChangeUsdAmount(event.target.value)}
+                    disabled={loading}
+                    fullWidth
+                    sx={financialInputSx}
+                    inputProps={{ min: 0, step: "0.01" }}
+                    InputProps={{ startAdornment: <InputAdornment position="start">US$</InputAdornment> }}
+                  />
+                </Stack>
+              )}
+              {incompleteUsdHistory && (
+                <Alert severity="warning" sx={{ mt: 1.5 }}>
+                  Hay cobros históricos en dólares sin monto original ni tasa registrada.
+                  Escribe el total de efectivo equivalente en córdobas de forma manual.
+                </Alert>
+              )}
             </Box>
 
             {/* 2. Tarjetas / Datáfono */}

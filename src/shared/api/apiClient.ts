@@ -45,6 +45,7 @@ export class ApiClientError extends Error {
     message: string,
     readonly status: number,
     readonly retryAfterSeconds?: number,
+    readonly code?: string,
   ) {
     super(message);
     this.name = "ApiClientError";
@@ -299,12 +300,16 @@ export const authorizedFetch = async (
     if (!response.ok) {
       let errorMessage = "Ocurrió un error en la petición al servidor";
       let retryAfterSeconds: number | undefined;
+      let errorCode: string | undefined;
       try {
         const errorData = await response.json();
         if (Array.isArray(errorData.message)) {
           errorMessage = errorData.message.join(", ");
         } else if (typeof errorData.message === "string") {
           errorMessage = errorData.message;
+        }
+        if (typeof errorData.code === "string") {
+          errorCode = errorData.code;
         }
         if (
           typeof errorData.retryAfterSeconds === "number" &&
@@ -322,6 +327,7 @@ export const authorizedFetch = async (
         errorMessage,
         response.status,
         retryAfterSeconds,
+        errorCode,
       );
     }
   }

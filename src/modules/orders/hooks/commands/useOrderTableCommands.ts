@@ -11,6 +11,10 @@ import type {
 import type { OrderCommands } from "../../model/order-context.types";
 import type { Order } from "../../model/order.types";
 import type { OrderStateUpdater } from "../useOrderStore";
+import {
+  shouldApplyOrderUpdateResponse,
+  shouldRollbackOrderUpdate,
+} from "../../model/orderCommandReconciliation";
 
 interface UseOrderTableCommandsOptions {
   username: string | null;
@@ -37,10 +41,39 @@ export function useOrderTableCommands({
   tablesGateway,
   waiterGateway,
 }: UseOrderTableCommandsOptions) {
+  const persistTableAssignment = useCallback(
+    async (optimistic: Order, previous?: Order) => {
+      try {
+        const result = await tablesGateway.updateTables(
+          optimistic.id,
+          getTablesToSynchronize(optimistic),
+        );
+        updateOrders((current) =>
+          current.map((order) =>
+            order.id === optimistic.id &&
+            shouldApplyOrderUpdateResponse(order, optimistic, result)
+              ? result
+              : order,
+          ),
+        );
+      } catch (error) {
+        if (previous) {
+          updateOrders((current) =>
+            current.map((order) =>
+              shouldRollbackOrderUpdate(order, optimistic) ? previous : order,
+            ),
+          );
+        }
+        throw error;
+      }
+    },
+    [tablesGateway, updateOrders],
+  );
+
   const moveOrder = useCallback<
     OrderCommands["moveOrder"]
   >(
-    (sourceTableId, destinationTableId) => {
+    async (sourceTableId, destinationTableId) => {
       let modifiedOrder: Order | undefined;
       let previousOrder: Order | undefined;
 
@@ -59,38 +92,16 @@ export function useOrderTableCommands({
         return result.orders;
       });
 
-      if (modifiedOrder) {
-        const targetOrder = modifiedOrder;
-        const snapshotToRestore = previousOrder;
-        void tablesGateway
-          .updateTables(
-            targetOrder.id,
-            getTablesToSynchronize(targetOrder),
-          )
-          .catch((error: unknown) => {
-            console.error(
-              "Error moving order between tables",
-              error,
-            );
-            if (snapshotToRestore) {
-              updateOrders((current) =>
-                current.map((order) =>
-                  order.id === snapshotToRestore.id
-                    ? snapshotToRestore
-                    : order,
-                ),
-              );
-            }
-          });
-      }
+      if (!modifiedOrder) throw new Error("La mesa de origen ya no tiene una orden activa.");
+      await persistTableAssignment(modifiedOrder, previousOrder);
     },
-    [tablesGateway, updateOrders],
+    [persistTableAssignment, updateOrders],
   );
 
   const unirMesas = useCallback<
     OrderCommands["unirMesas"]
   >(
-    (sourceTableId, destinationTableId) => {
+    async (sourceTableId, destinationTableId) => {
       let modifiedOrder: Order | undefined;
       let previousOrder: Order | undefined;
       let isNewOrder = false;
@@ -131,63 +142,42 @@ export function useOrderTableCommands({
 
       if (!modifiedOrder) return;
       const targetOrder = modifiedOrder;
-      const snapshotToRestore = previousOrder;
-
       if (isNewOrder) {
-        void creationGateway
-          .create(targetOrder)
-          .then((persistedOrder) => {
-            if (persistedOrder && typeof persistedOrder === "object") {
-              updateOrders((current) =>
-                current.map((order) =>
-                  order.id === targetOrder.id
-                    ? {
-                        ...order,
-                        ...persistedOrder,
-                      }
-                    : order,
-                ),
-              );
-            }
-          })
-          .catch((error: unknown) => {
-            console.error(
-              "Error creating linked table order",
-              error,
-            );
-            updateOrders((current) =>
-              current.filter(
-                (order) => order.id !== targetOrder.id,
-              ),
-            );
-          });
-        return;
-      }
-
-      void tablesGateway
-        .updateTables(
-          targetOrder.id,
-          getTablesToSynchronize(targetOrder),
-        )
-        .catch((error: unknown) => {
-          console.error(
-            "Error linking order tables",
-            error,
-          );
-          if (snapshotToRestore) {
+        try {
+          const persistedOrder = await creationGateway.create(targetOrder);
+          if (persistedOrder && typeof persistedOrder === "object") {
             updateOrders((current) =>
               current.map((order) =>
-                order.id === snapshotToRestore.id
-                  ? snapshotToRestore
+                  order.id === targetOrder.id &&
+                  shouldApplyOrderUpdateResponse(order, targetOrder, persistedOrder)
+                  ? {
+                      ...order,
+                      ...persistedOrder,
+                    }
                   : order,
               ),
             );
           }
-        });
+        } catch (error: unknown) {
+          console.error(
+            "Error creating linked table order",
+            error,
+          );
+          updateOrders((current) =>
+            current.filter(
+                (order) => !shouldRollbackOrderUpdate(order, targetOrder),
+            ),
+          );
+          throw error;
+        }
+        return;
+      }
+
+      await persistTableAssignment(targetOrder, previousOrder);
     },
     [
       creationGateway,
-      tablesGateway,
+      persistTableAssignment,
       updateOrders,
       username,
     ],

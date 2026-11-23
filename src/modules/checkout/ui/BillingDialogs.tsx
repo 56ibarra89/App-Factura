@@ -1,4 +1,4 @@
-import { Alert, Snackbar } from "@mui/material";
+import { Alert, Button, Snackbar } from "@mui/material";
 import { ConfirmDialog } from "../../../shared/ui";
 import ExtrasDialog from "./ExtrasDialog";
 import FacturaPreviewDialog from "./FacturaPreviewDialog";
@@ -79,9 +79,14 @@ interface InvoiceDialog {
 interface KitchenDialogs {
   confirmOpen: boolean;
   successOpen: boolean;
+  printWarning?: string | null;
+  pendingPrintJobId?: string | null;
+  retryingPrint?: boolean;
   cancel(): void;
   confirm(): void | Promise<void>;
   closeSuccess(): void;
+  closePrintWarning?(): void;
+  retryPrint?(): void | Promise<void>;
 }
 
 interface CertificateDialog {
@@ -217,7 +222,44 @@ export default function BillingDialogs({
             fontWeight: "bold",
           }}
         >
-          Pedido enviado a cocina correctamente
+          Pedido enviado a cocina (KDS e impresora) correctamente
+        </Alert>
+      </Snackbar>
+
+      <Snackbar
+        open={Boolean(kitchen.printWarning)}
+        onClose={kitchen.closePrintWarning}
+        anchorOrigin={{
+          vertical: "bottom",
+          horizontal: "center",
+        }}
+      >
+        <Alert
+          onClose={kitchen.closePrintWarning}
+          severity="warning"
+          variant="filled"
+          action={
+            kitchen.retryPrint ? (
+              <Button
+                color="inherit"
+                size="small"
+                disabled={Boolean(kitchen.retryingPrint)}
+                onClick={() => {
+                  void kitchen.retryPrint?.();
+                }}
+                sx={{ fontWeight: "bold", textTransform: "none" }}
+              >
+                {kitchen.retryingPrint ? "Reintentando..." : "Reintentar comanda"}
+              </Button>
+            ) : undefined
+          }
+          sx={{
+            width: "100%",
+            borderRadius: 3,
+            fontWeight: "bold",
+          }}
+        >
+          {`KDS actualizado, comanda física pendiente: ${kitchen.printWarning}`}
         </Alert>
       </Snackbar>
 

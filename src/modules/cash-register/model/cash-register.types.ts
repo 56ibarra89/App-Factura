@@ -30,6 +30,8 @@ export interface Shift {
   authorizedByName?: string;
   authorizedByRole?: string;
   denominationBreakdown?: CashDenominationCount[];
+  usdDenominationBreakdown?: CashDenominationCount[];
+  cashByCurrency?: ShiftCashByCurrency;
   paymentBreakdown?: ShiftPaymentBreakdown[];
   totalPaymentCommission?: number;
   netSales?: number;
@@ -59,18 +61,35 @@ export interface OpenShiftData {
 
 export interface CloseShiftData {
   closingAmount: number;
+  countedUsd?: number;
   declaredCardAmount?: number;
   declaredAppAmount?: number;
   notes?: string;
   discrepancyReason?: string;
   authorizationPin?: string;
   denominationBreakdown?: CashDenominationCount[];
+  usdDenominationBreakdown?: CashDenominationCount[];
   closeType?: "HANDOVER" | "END_OF_DAY";
 }
 
 export interface CashDenominationCount {
   denomination: number;
   quantity: number;
+}
+
+export interface ShiftCashByCurrency {
+  expectedNio: number;
+  countedNio: number;
+  expectedUsd: number;
+  countedUsd: number;
+  countedUsdEquivalentNio: number;
+}
+
+export interface ShiftCloseCount {
+  cash?: number;
+  usd?: number;
+  card?: number;
+  app?: number;
 }
 
 export interface ShiftCloseBlockingOrder {
@@ -93,5 +112,7 @@ export interface ShiftClosePreview {
   blockingTables: ShiftCloseBlockingTable[];
   canClose: boolean;
   requiresAuthorization?: boolean;
+  requiresUsdCount?: boolean;
+  incompleteUsdHistory?: boolean;
   closeType?: "HANDOVER" | "END_OF_DAY";
 }

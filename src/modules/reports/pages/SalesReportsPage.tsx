@@ -317,12 +317,16 @@ const SalesReportsPage = () => {
                     : "";
                 return (
                   <Grid
-                    key={payment.id}
+                    key={JSON.stringify([
+                      payment.id,
+                      payment.currency,
+                      payment.type,
+                    ])}
                     size={{ xs: 12, sm: 6, md: 4, lg: 2 }}
                     display="flex"
                   >
                     <StatCard
-                      title={payment.name}
+                      title={`${payment.name} (${payment.currency})`}
                       value={`C$${payment.amount.toFixed(2)}`}
                       icon={icon}
                       subtitle={`${payment.transactionCount} pago${payment.transactionCount === 1 ? "" : "s"}${originalAmount}`}

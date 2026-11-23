@@ -10,14 +10,15 @@ import { ADMIN_PANEL_PERMISSIONS } from "../navigation/adminPermissions";
 import logoImg from "../../assets/images/logo.png";
 import { PERMISSIONS, useAuth } from "../../modules/auth";
 import { useCaja } from "../../modules/cash-register";
-import { DriverDeliveriesModal } from "../../modules/delivery";
-import { ordersGateway } from "../../modules/orders";
+import { deliveryGateway, DriverDeliveriesModal } from "../../modules/delivery";
+import { ordersRealtimeGateway, useOrderQueries } from "../../modules/orders";
 
 const HomePage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { username, role, hasPermission } = useAuth();
   const { currentShift } = useCaja();
+  const { orders } = useOrderQueries();
   const allMenuItems = getMenuItems();
 
   const menuItems = React.useMemo(() => {
@@ -62,33 +63,57 @@ const HomePage = () => {
 
   const canManageDrivers = hasPermission(PERMISSIONS.DELIVERY_MANAGE);
 
-  // Monitoreo de entregas pendientes de liquidar (status === 'delivered')
+  const refreshPendingDeliveredCount = useCallback(async () => {
+    if (!canManageDrivers) return;
+    try {
+      const deliveries = await deliveryGateway.listDeliveries().catch(() => []);
+      const count = (deliveries || []).filter(
+        (o) =>
+          o.orderType === "delivery" &&
+          (o.status === "delivered" ||
+            (o.status !== "paid" &&
+              o.status !== "cancelled" &&
+              Boolean(o.deliveredAt))),
+      ).length;
+      setPendingDeliveredCount(count);
+    } catch (error) {
+      console.error("Error verificando entregas de motorizados:", error);
+    }
+  }, [canManageDrivers]);
+
+  // Monitoreo reactivo de entregas pendientes de liquidar usando el endpoint dedicado (/orders/deliveries) y Socket.IO
   useEffect(() => {
     if (!canManageDrivers) return;
-    let isMounted = true;
-
-    const checkDeliveredOrders = async () => {
-      try {
-        const currentOrders = await ordersGateway.listCurrent().catch(() => []);
-        if (isMounted) {
-          const count = (currentOrders || []).filter(
-            (o) => o.orderType === "delivery" && o.status === "delivered"
-          ).length;
-          setPendingDeliveredCount(count);
+    void refreshPendingDeliveredCount();
+    const unsubscribe = ordersRealtimeGateway.subscribe({
+      onOrderChanged: ({ order }) => {
+        if (order.orderType === "delivery") {
+          void refreshPendingDeliveredCount();
         }
-      } catch (error) {
-        console.error("Error verificando entregas de motorizados:", error);
-      }
-    };
-
-    void checkDeliveredOrders();
-    const interval = setInterval(checkDeliveredOrders, 12000); // Consulta cada 12 segundos
-
+      },
+      onConnect: () => {
+        void refreshPendingDeliveredCount();
+      },
+      onDisconnect: () => {},
+      onError: () => {},
+    });
     return () => {
-      isMounted = false;
-      clearInterval(interval);
+      unsubscribe();
     };
-  }, [canManageDrivers]);
+  }, [canManageDrivers, refreshPendingDeliveredCount]);
+
+  useEffect(() => {
+    if (!canManageDrivers || orders.length === 0) return;
+    const count = orders.filter(
+      (o) =>
+        o.orderType === "delivery" &&
+        (o.status === "delivered" ||
+          (o.status !== "paid" &&
+            o.status !== "cancelled" &&
+            Boolean(o.deliveredAt))),
+    ).length;
+    setPendingDeliveredCount(count);
+  }, [canManageDrivers, orders]);
 
   const isCajaAbierta = Boolean(currentShift);
 
@@ -208,12 +233,7 @@ const HomePage = () => {
           onClose={() => {
             setModalOpen(false);
             // Revalidar conteo al cerrar el modal tras cobrar
-            void ordersGateway.listCurrent().then((currentOrders) => {
-              const count = (currentOrders || []).filter(
-                (o) => o.orderType === "delivery" && o.status === "delivered"
-              ).length;
-              setPendingDeliveredCount(count);
-            });
+            void refreshPendingDeliveredCount();
           }}
         />
       )}

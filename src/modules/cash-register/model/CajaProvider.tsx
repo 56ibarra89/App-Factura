@@ -48,6 +48,7 @@ export const CajaProvider = ({
     CashExpense[]
   >([]);
   const isFetchingShiftRef = useRef(false);
+  const shiftRequestRef = useRef(0);
   const expenseRequestRef = useRef(0);
   const sessionGenerationRef = useRef(0);
 
@@ -61,7 +62,9 @@ export const CajaProvider = ({
 
   const invalidateInFlightShiftRequests = useCallback(() => {
     sessionGenerationRef.current += 1;
+    shiftRequestRef.current += 1;
     expenseRequestRef.current += 1;
+    isFetchingShiftRef.current = false;
   }, []);
 
   const fetchShiftExpenses = useCallback(
@@ -86,18 +89,19 @@ export const CajaProvider = ({
     [currentShift?.id, fetchShiftExpenses],
   );
 
-  const syncActiveShift = useCallback(async (): Promise<Shift | null> => {
-    if (!canReadCashStatus) {
-      return null;
-    }
-    if (isFetchingShiftRef.current) {
-      return null;
-    }
+  const syncActiveShift = useCallback(async () => {
+    if (!canReadCashStatus || isFetchingShiftRef.current) return;
     isFetchingShiftRef.current = true;
     const generation = sessionGenerationRef.current;
+    const requestId = ++shiftRequestRef.current;
     try {
       const shift = await repository.getActiveShift();
-      if (generation !== sessionGenerationRef.current) return null;
+      if (
+        generation !== sessionGenerationRef.current ||
+        requestId !== shiftRequestRef.current
+      ) {
+        return;
+      }
       setCurrentShift((prevShift) => {
         const changed =
           prevShift?.id !== shift?.id || prevShift?.status !== shift?.status;
@@ -110,15 +114,15 @@ export const CajaProvider = ({
         return shift;
       });
       void fetchShiftExpenses(shift?.id);
-      return shift;
     } catch (err) {
       console.error(
-        "[CajaContext] Error al recuperar turno activo global:",
+        "[CajaContext] Error al recuperar turno activo global; conservando último estado conocido:",
         err,
       );
-      return null;
     } finally {
-      isFetchingShiftRef.current = false;
+      if (requestId === shiftRequestRef.current) {
+        isFetchingShiftRef.current = false;
+      }
     }
   }, [canReadCashStatus, repository, fetchShiftExpenses]);
 
@@ -198,12 +202,14 @@ export const CajaProvider = ({
 
   const abrirCaja = useCallback(
     async (amount: number, registerName?: string) => {
+      invalidateInFlightShiftRequests();
       try {
         const newShift = await repository.openShift({
           cashierName: username || "Sistema",
           openingAmount: amount,
           cashRegisterName: registerName,
         });
+        invalidateInFlightShiftRequests();
         setCurrentShift(newShift);
         setCurrentShiftExpenses([]);
         window.dispatchEvent(new CustomEvent("appfactura:shift-changed"));
@@ -213,7 +219,7 @@ export const CajaProvider = ({
         throw error;
       }
     },
-    [username, repository, syncActiveShift],
+    [username, repository, syncActiveShift, invalidateInFlightShiftRequests],
   );
 
   const cerrarCaja = useCallback(
@@ -222,9 +228,11 @@ export const CajaProvider = ({
         throw new Error("No hay un turno abierto para cerrar.");
       }
 
+      invalidateInFlightShiftRequests();
       try {
         const closedShift = await repository.closeShift(currentShift.id, data);
 
+        invalidateInFlightShiftRequests();
         setCurrentShift(null);
         setCurrentShiftExpenses([]);
         window.dispatchEvent(new CustomEvent("appfactura:shift-changed"));
@@ -235,7 +243,7 @@ export const CajaProvider = ({
         throw error;
       }
     },
-    [currentShift, repository, syncActiveShift],
+    [currentShift, repository, syncActiveShift, invalidateInFlightShiftRequests],
   );
 
   const contextValue = useMemo(

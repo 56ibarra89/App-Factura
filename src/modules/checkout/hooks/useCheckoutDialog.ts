@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { customerRepository, type Customer } from "../../customers";
+import { ApiClientError } from "../../../shared/api";
 import type { CheckoutFormValues } from "../model/checkout.types";
 import type { OrderItem, OrderType } from "../../orders";
 import type { AppliedPromotion } from "../../promotions";
 import { checkoutGateway, type CheckoutGateway } from "../api/checkoutGateway";
-import { canSubmitCheckout } from "../model/checkoutFormDomain";
+import {
+  canSubmitCheckout,
+  getCheckoutCustomerContact,
+  getCheckoutCustomerProfileChanges,
+} from "../model/checkoutFormDomain";
 import { buildSupplementalCartItems } from "../model/checkoutDomain";
 import { calculateCartTotals, calculateDeliveryPromotionSubtotal } from "../model/cartTotals";
 import { useCheckoutPayment } from "./useCheckoutPayment";
@@ -57,17 +62,19 @@ export function useCheckoutDialog({
   const [toastOpen, setToastOpen] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSavingCustomer, setIsSavingCustomer] = useState(false);
   const [deliveryOverride, setDeliveryOverride] = useState<{ amount: string; reason: string } | null>(null);
   const submissionLock = useRef(false);
   const [matchDialogOpen, setMatchDialogOpen] = useState(false);
-  const [matchedCustomer, setMatchedCustomer] = useState<Customer | null>(null);
 
   const { config } = useGeneralSettings();
   const { taxes, isExonerated } = useTaxConfig();
   const { hasPermission, role } = useAuth();
   const canOverrideDelivery = !isTableMode && (role === "admin" || role === "cajero_principal");
   const canReadCustomers = hasPermission(PERMISSIONS.CUSTOMERS_READ);
-  const canManageCustomers = hasPermission(PERMISSIONS.CUSTOMERS_MANAGE);
+  const canManageCustomers = hasPermission(PERMISSIONS.CUSTOMERS_MANAGE) && (
+    role === "admin" || role === "cajero" || role === "cajero_principal" || role === "despachador"
+  );
   const exchangeRate = Number.isFinite(config.exchangeRate) && config.exchangeRate > 0 ? config.exchangeRate : 0;
   const deliveryPromotionSubtotal = useMemo(
     () => calculateDeliveryPromotionSubtotal(items, promotion, fallbackDiscountAmount),
@@ -86,6 +93,23 @@ export function useCheckoutDialog({
     orderSubTotal: deliveryPromotionSubtotal,
     gateway,
   });
+  const { name: customerName, phone: customerPhone, address: customerAddress } =
+    getCheckoutCustomerContact(
+      customerDelivery.customerName,
+      customerDelivery.customerPhone,
+      customerDelivery.customerAddress,
+      customerDelivery.orderType,
+    );
+  const selectedCustomerId = customerDelivery.selectedCustomer?.id;
+  const { phone: newProfilePhone, address: newProfileAddress } =
+    getCheckoutCustomerProfileChanges(
+      { phone: customerPhone, address: customerAddress },
+      customerDelivery.savedPhones,
+      customerDelivery.savedAddresses,
+    );
+  const canSaveCustomer = !isPrintRetry && !isTableMode && canManageCustomers && Boolean(
+    selectedCustomerId ? newProfilePhone || newProfileAddress : customerName,
+  );
   const manualDelivery = customerDelivery.orderType === "delivery" && canOverrideDelivery
     ? deliveryOverride
     : null;
@@ -208,38 +232,22 @@ export function useCheckoutDialog({
     setSubmitError("");
     setDeliveryOverride(null);
     setIsSubmitting(false);
+    setIsSavingCustomer(false);
     setMatchDialogOpen(false);
-    setMatchedCustomer(null);
   }, [open]);
 
   const executeFinalSubmission = useCallback(
-    async (
-      targetCustomerId?: string,
-      targetCustomerName?: string,
-      targetCustomerPhone?: string,
-      targetCustomerAddress?: string,
-    ) => {
+    async () => {
       await onConfirm({
         paymentMethod: payment.paymentMethod,
         splitAmounts:
           payment.paymentMethod === "MIXTO" ? payment.splitAmounts : undefined,
         payments: payment.payments,
-        customerId: targetCustomerId,
-        customerName:
-          targetCustomerName?.trim() ||
-          customerDelivery.customerName.trim() ||
-          (customerDelivery.customerPhone.trim()
-            ? `Cliente ${customerDelivery.customerPhone.trim()}`
-            : undefined),
-        customerPhone:
-          targetCustomerPhone?.trim() ||
-          customerDelivery.customerPhone.trim() ||
-          undefined,
+        customerId: selectedCustomerId,
+        customerName,
+        customerPhone,
         orderType: customerDelivery.orderType,
-        customerAddress:
-          customerDelivery.orderType === "delivery"
-            ? targetCustomerAddress || customerDelivery.customerAddress
-            : undefined,
+        customerAddress,
         packagingItems: packaging.packagingItems,
         customerTendered:
           payment.payments.some((detail) => detail.method === "EFECTIVO")
@@ -281,9 +289,10 @@ export function useCheckoutDialog({
       });
     },
     [
-      customerDelivery.customerAddress,
-      customerDelivery.customerName,
-      customerDelivery.customerPhone,
+      selectedCustomerId,
+      customerAddress,
+      customerName,
+      customerPhone,
       deliveryCost,
       customerDelivery.orderType,
       customerDelivery.selectedDriverId,
@@ -303,8 +312,8 @@ export function useCheckoutDialog({
   );
 
   const handleConfirm = useCallback(async () => {
+    if (submissionLock.current) return;
     if (isPrintRetry) {
-      if (submissionLock.current) return;
       submissionLock.current = true;
       setSubmitError("");
       setIsSubmitting(true);
@@ -323,54 +332,12 @@ export function useCheckoutDialog({
       return;
     }
 
-    if (!canConfirm || submissionLock.current) return;
+    if (!canConfirm) return;
     submissionLock.current = true;
     setIsSubmitting(true);
-
     setSubmitError("");
-    const name = customerDelivery.customerName.trim();
-    const phone = customerDelivery.customerPhone.trim();
-
-    // Detección de homónimos / coincidencia de cliente
-    if (canReadCustomers && canManageCustomers && name.length >= 2) {
-      try {
-        const matches = await customerRepository.searchByName(name);
-        const exactMatch = matches.find(
-          (c) => c.name.trim().toLowerCase() === name.toLowerCase(),
-        );
-
-        if (exactMatch) {
-          const knownPhones = [
-            exactMatch.phone,
-            ...(exactMatch.phones?.map((p) => p.phone) ?? []),
-          ]
-            .filter(Boolean)
-            .map((p) => p!.trim());
-
-          const isKnownPhone = !phone || knownPhones.includes(phone);
-
-          if (!isKnownPhone) {
-            // Existe un cliente registrado con ese nombre, pero el teléfono es nuevo
-            setMatchedCustomer(exactMatch);
-            setMatchDialogOpen(true);
-            submissionLock.current = false;
-            setIsSubmitting(false);
-            return;
-          }
-        }
-      } catch (err) {
-        console.error("Error verificando coincidencia de cliente:", err);
-      }
-    }
-
-    setIsSubmitting(true);
     try {
-      const persisted = canManageCustomers
-        ? await customerDelivery.persistCustomer()
-        : null;
-      if (persisted?.isNew) setToastOpen(true);
-
-      await executeFinalSubmission(persisted?.customer.id ?? customerDelivery.selectedCustomer?.id);
+      await executeFinalSubmission();
     } catch (error: unknown) {
       setSubmitError(
         error instanceof Error
@@ -381,96 +348,56 @@ export function useCheckoutDialog({
       submissionLock.current = false;
       setIsSubmitting(false);
     }
-  }, [
-    canConfirm,
-    canManageCustomers,
-    canReadCustomers,
-    customerDelivery,
-    executeFinalSubmission,
-    isPrintRetry,
-  ]);
+  }, [canConfirm, executeFinalSubmission, isPrintRetry]);
 
-  const handleConfirmAsNewCustomer = useCallback(async () => {
-    if (!matchedCustomer || submissionLock.current) return;
+  const { rememberSavedCustomer } = customerDelivery;
+  const handleSaveCustomer = useCallback(async (createIndependent = false) => {
+    if (!canSaveCustomer || !customerName || submissionLock.current) return;
     submissionLock.current = true;
+    setIsSavingCustomer(true);
+    setMatchDialogOpen(false);
     setSubmitError("");
-    setIsSubmitting(true);
     try {
-      const name = customerDelivery.customerName.trim();
-      const phone = customerDelivery.customerPhone.trim();
-      const address = customerDelivery.customerAddress?.trim();
-
-      const newCustomer = await customerRepository.createCustomer(
-        name,
-        customerDelivery.orderType === "delivery" ? address : undefined,
-        phone || undefined,
-      );
-
+      let savedCustomer: Customer;
+      if (selectedCustomerId) {
+        savedCustomer = await customerRepository.update({
+          id: selectedCustomerId,
+          phone: newProfilePhone,
+          address: newProfileAddress,
+        });
+      } else if (createIndependent) {
+        savedCustomer = await customerRepository.createCustomer(
+          customerName, customerAddress, customerPhone,
+        );
+      } else {
+        const saved = await customerRepository.upsertCustomer(
+          customerName, customerAddress, customerPhone,
+        );
+        savedCustomer = saved.customer;
+      }
+      rememberSavedCustomer(savedCustomer);
       setToastOpen(true);
-      setMatchDialogOpen(false);
-      await executeFinalSubmission(
-        newCustomer.id,
-        newCustomer.name,
-        phone,
-        address,
-      );
     } catch (error: unknown) {
+      if (!selectedCustomerId && !createIndependent && error instanceof ApiClientError && error.status === 409) {
+        setMatchDialogOpen(true);
+        return;
+      }
       setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "No se pudo crear el nuevo cliente. Inténtalo de nuevo.",
+        error instanceof Error ? error.message : "No se pudo guardar la ficha del cliente.",
       );
     } finally {
       submissionLock.current = false;
-      setIsSubmitting(false);
+      setIsSavingCustomer(false);
     }
   }, [
-    customerDelivery.customerAddress,
-    customerDelivery.customerName,
-    customerDelivery.customerPhone,
-    customerDelivery.orderType,
-    executeFinalSubmission,
-    matchedCustomer,
-  ]);
-
-  const handleConfirmAsExistingCustomer = useCallback(async () => {
-    if (!matchedCustomer || submissionLock.current) return;
-    submissionLock.current = true;
-    setSubmitError("");
-    setIsSubmitting(true);
-    try {
-      const name = customerDelivery.customerName.trim();
-      const phone = customerDelivery.customerPhone.trim();
-      const address = customerDelivery.customerAddress?.trim();
-
-      await customerRepository.update({
-        id: matchedCustomer.id,
-        name,
-        phone: phone || undefined,
-        address:
-          customerDelivery.orderType === "delivery" ? address : undefined,
-      });
-
-      setToastOpen(true);
-      setMatchDialogOpen(false);
-      await executeFinalSubmission(matchedCustomer.id, name, phone, address);
-    } catch (error: unknown) {
-      setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "No se pudo actualizar el cliente existente.",
-      );
-    } finally {
-      submissionLock.current = false;
-      setIsSubmitting(false);
-    }
-  }, [
-    customerDelivery.customerAddress,
-    customerDelivery.customerName,
-    customerDelivery.customerPhone,
-    customerDelivery.orderType,
-    executeFinalSubmission,
-    matchedCustomer,
+    canSaveCustomer,
+    customerAddress,
+    customerName,
+    customerPhone,
+    newProfileAddress,
+    newProfilePhone,
+    rememberSavedCustomer,
+    selectedCustomerId,
   ]);
 
   return {
@@ -490,13 +417,15 @@ export function useCheckoutDialog({
     canConfirm,
     submitError,
     isSubmitting,
+    isSavingCustomer,
+    canReadCustomers,
+    canSaveCustomer,
+    newProfilePhone,
     toastOpen,
     setToastOpen,
     handleConfirm,
     matchDialogOpen,
     setMatchDialogOpen,
-    matchedCustomer,
-    handleConfirmAsNewCustomer,
-    handleConfirmAsExistingCustomer,
+    handleSaveCustomer,
   };
 }

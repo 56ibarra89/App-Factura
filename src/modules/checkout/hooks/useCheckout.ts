@@ -87,6 +87,7 @@ export function useCheckout(
       const totals = calculateCartTotals(items, taxes, isExonerated, promotion);
 
       return addOrder({
+        id: form.attemptOrderId,
         items,
         ...totals,
         isSentToKitchen: false,
