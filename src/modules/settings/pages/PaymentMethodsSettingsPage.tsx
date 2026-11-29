@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -57,7 +57,8 @@ const money = new Intl.NumberFormat("es-NI", {
 
 export default function PaymentMethodsSettingsPage() {
   const { role, hasPermission } = useAuth();
-  const canReadMetrics = role === "admin" && hasPermission("reports.read", "orders.read");
+  const canReadMetrics = role === "admin" && hasPermission("reports.read");
+  const metricsRequest = useRef(0);
   const initialStart = getBusinessMonthStartString();
   const initialEnd = getBusinessDateString();
   const [config, setConfig] = useState<PaymentMethodsConfig>(
@@ -88,10 +89,16 @@ export default function PaymentMethodsSettingsPage() {
       )
       .finally(() => setLoading(false));
     if (canReadMetrics) {
+      const requestId = ++metricsRequest.current;
       void paymentMethodsGateway.metrics(start, end)
-        .then(setMetrics)
-        .catch(() => setMetrics(null));
+        .then((result) => {
+          if (metricsRequest.current === requestId) setMetrics(result);
+        })
+        .catch(() => {
+          if (metricsRequest.current === requestId) setMetrics(null);
+        });
     }
+    return () => { metricsRequest.current += 1; };
   }, [canReadMetrics, initialEnd, initialStart]);
 
   const update = (id: string, changes: Partial<ConfiguredPaymentMethod>) =>
@@ -158,7 +165,9 @@ export default function PaymentMethodsSettingsPage() {
       return;
     }
     try {
-      setMetrics(await paymentMethodsGateway.metrics(start, end));
+      const requestId = ++metricsRequest.current;
+      const result = await paymentMethodsGateway.metrics(start, end);
+      if (metricsRequest.current === requestId) setMetrics(result);
     } catch {
       setMessage({
         text: "No se pudo actualizar el reporte.",

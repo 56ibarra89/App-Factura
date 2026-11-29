@@ -61,6 +61,13 @@ export function useOrderStatusCommands({
         expectedUpdatedAt: resolvedExpectedUpdatedAt,
       });
       updateOrders((current) => {
+        const latest = current.find((order) => order.id === orderId);
+        if (
+          latest?.updatedAt && serverOrder?.updatedAt &&
+          latest.updatedAt.getTime() > serverOrder.updatedAt.getTime()
+        ) {
+          return current;
+        }
         const result = orderMutations.updateOrderStatus(
           current,
           orderId,
