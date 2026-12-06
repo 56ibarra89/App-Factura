@@ -74,5 +74,12 @@ interface Window {
   runtimeConfig?: {
     getApiBaseUrlSync: () => string;
     getApiBaseUrl: () => Promise<string>;
+    getServerSetup: () => Promise<{ apiBaseUrl: string; managed: boolean } | null>;
+    testServer: (address: string) => Promise<ServerSetupResult>;
+    saveServer: (address: string) => Promise<ServerSetupResult>;
   };
 }
+
+type ServerSetupResult =
+  | { success: true; apiBaseUrl: string }
+  | { success: false; error: string };

@@ -36,4 +36,7 @@ contextBridge.exposeInMainWorld("runtimeConfig", {
   },
   getApiBaseUrl: (): Promise<string> =>
     ipcRenderer.invoke("config:get-api-base-url") as Promise<string>,
+  getServerSetup: () => ipcRenderer.invoke("config:get-server-setup"),
+  testServer: (address: string) => ipcRenderer.invoke("config:test-server", address),
+  saveServer: (address: string) => ipcRenderer.invoke("config:save-server", address),
 });

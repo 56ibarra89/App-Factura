@@ -23,11 +23,13 @@ import {
 import {
   buildElectronCspHeader,
   configuredApiOrigin,
+  getApiBaseUrlOverride,
   resolveRuntimeApiBaseUrl,
   validateDeviceName,
   validatePrintPayload,
   validatePrinterTarget,
 } from './ipcSecurity'
+import { testServerConnection, writeServerConfig } from './serverSetup'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -62,8 +64,7 @@ function isTrustedIpcSender(
   )
 }
 
-function loadRuntimeApiBaseUrl(): string | null {
-  const configFilePath = path.join(app.getPath('userData'), 'runtime-config.json')
+function loadRuntimeApiBaseUrl(configFilePath: string): string | null {
   let configFileContent: string | null = null
   try {
     if (fs.existsSync(configFilePath)) {
@@ -137,9 +138,10 @@ app.on('activate', () => {
 })
 
 app.whenReady().then(() => {
-  const runtimeApiBaseUrl = loadRuntimeApiBaseUrl()
-  const apiOrigin = configuredApiOrigin(runtimeApiBaseUrl ?? undefined)
-  const cspHeaderValue = buildElectronCspHeader(apiOrigin)
+  const configFilePath = path.join(app.getPath('userData'), 'runtime-config.json')
+  const managedApiUrl = getApiBaseUrlOverride(process.env)
+  let runtimeApiBaseUrl = loadRuntimeApiBaseUrl(configFilePath)
+  let apiOrigin = configuredApiOrigin(runtimeApiBaseUrl ?? undefined)
   let encryptedToken: Buffer | null = null
   let printSessionProtected = false
 
@@ -155,6 +157,34 @@ app.whenReady().then(() => {
   ipcMain.handle('config:get-api-base-url', (event) =>
     isTrustedIpcSender(event) ? (runtimeApiBaseUrl ?? '') : '',
   )
+
+  ipcMain.handle('config:get-server-setup', (event) =>
+    isTrustedIpcSender(event)
+      ? { apiBaseUrl: runtimeApiBaseUrl ?? '', managed: managedApiUrl !== null }
+      : null,
+  )
+
+  ipcMain.handle('config:test-server', (event, address: unknown) => {
+    if (!isTrustedIpcSender(event) || encryptedToken || managedApiUrl) return deniedIpcResult
+    return testServerConnection(address)
+  })
+
+  ipcMain.handle('config:save-server', async (event, address: unknown) => {
+    if (!isTrustedIpcSender(event) || encryptedToken || managedApiUrl) return deniedIpcResult
+    const connection = await testServerConnection(address)
+    if (!connection.success) return connection
+    if (!isTrustedIpcSender(event) || encryptedToken) return deniedIpcResult
+
+    try {
+      writeServerConfig(configFilePath, connection.apiBaseUrl)
+      runtimeApiBaseUrl = connection.apiBaseUrl
+      apiOrigin = configuredApiOrigin(runtimeApiBaseUrl)
+      return connection
+    } catch (error) {
+      console.error('[Main] No se pudo guardar la configuración del servidor:', error)
+      return { success: false, error: 'No se pudo guardar la dirección en esta terminal.' }
+    }
+  })
 
   // 1. Manejador de Impresión Silenciosa (USB / Driver de Windows)
   ipcMain.removeHandler('printer:print-current-page')
@@ -501,7 +531,7 @@ app.whenReady().then(() => {
         delete updatedHeaders[key]
       }
     }
-    updatedHeaders['Content-Security-Policy'] = [cspHeaderValue]
+    updatedHeaders['Content-Security-Policy'] = [buildElectronCspHeader(apiOrigin)]
 
     callback({ responseHeaders: updatedHeaders })
   })

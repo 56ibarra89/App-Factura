@@ -113,11 +113,8 @@ export function resolveRuntimeApiBaseUrl(options: {
   configFileContent?: string | null;
   builtInUrl?: string;
 }): string | null {
-  const fromPosEnv = normalizeConfiguredApiBaseUrl(options.env?.POS_API_BASE_URL);
-  if (fromPosEnv) return fromPosEnv;
-
-  const fromViteEnv = normalizeConfiguredApiBaseUrl(options.env?.VITE_API_BASE_URL);
-  if (fromViteEnv) return fromViteEnv;
+  const fromEnv = getApiBaseUrlOverride(options.env);
+  if (fromEnv) return fromEnv;
 
   if (options.configFileContent) {
     try {
@@ -132,6 +129,32 @@ export function resolveRuntimeApiBaseUrl(options: {
   }
 
   return normalizeConfiguredApiBaseUrl(options.builtInUrl);
+}
+
+export function getApiBaseUrlOverride(env?: Record<string, string | undefined>): string | null {
+  return normalizeConfiguredApiBaseUrl(env?.POS_API_BASE_URL) ??
+    normalizeConfiguredApiBaseUrl(env?.VITE_API_BASE_URL);
+}
+
+export function validateSetupApiBaseUrl(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 2048) return null;
+  const address = value.trim();
+  if (!address) return null;
+
+  try {
+    const url = new URL(address.includes("://") ? address : `http://${address}`);
+    if (url.username || url.password || url.search || url.hash) return null;
+
+    const host = url.hostname;
+    const [first, second] = host.split(".").map(Number);
+    const isLocal = isPrivateIpv4(host) ||
+      (isIP(host) === 4 && (first === 127 || (first === 100 && second >= 64 && second <= 127))) ||
+      host === "localhost" || host === "[::1]" || host.endsWith(".local");
+    if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocal)) return null;
+    return normalizeConfiguredApiBaseUrl(url.href);
+  } catch {
+    return null;
+  }
 }
 
 export function configuredApiOrigin(apiUrl: string | undefined): string | null {
