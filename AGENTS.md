@@ -48,7 +48,7 @@ $$\text{app} \longrightarrow \text{modules} \longrightarrow \text{shared}$$
    - Desde [`src/shared/api`](./src/shared/api/index.ts), usa `apiClient` para consumir respuestas y `validateResponse` en contratos críticos. Usa `authorizedFetch` cuando necesites la respuesta HTTP directamente. La autenticación y renovación usan [el almacén de tokens](./src/shared/api/accessTokenStore.ts).
    - No actives `trackUserActivity: true` en peticiones automáticas o de polling en segundo plano, para no impedir el bloqueo automático por inactividad (`useInactivityTimer`).
 4. **Impresión Térmica y Periféricos (`Electron`)**:
-   - Toda comunicación con impresoras o gaveta de dinero pasa por `window.electronAPI` (definido en `electron/preload.ts`) y se coordina mediante `printerDispatcherService`.
+   - La comunicación de escritorio con impresoras o gaveta pasa por `window.printAPI`, expuesto en [el preload](./electron/preload.ts) y coordinado por [printerDispatcherService](./src/modules/devices/services/printerDispatcherService.ts).
    - Nunca reportes `success: true` si una impresora requerida falló o fue omitida; conserva los `pendingJobs` / `printedJobIds` para permitir reintentar únicamente los tickets pendientes sin duplicar impresiones.
 5. **Arranque de Electron y política de seguridad**:
    - Cuando cambies `vite.config.ts`, `index.html`, `electron/main.ts`, `electron/ipcSecurity.ts`, el preload o la carga inicial de React, verifica el arranque real de Electron en desarrollo y comprueba que se renderice la pantalla inicial. Una compilación o una respuesta HTTP correcta no demuestra que React haya arrancado.
