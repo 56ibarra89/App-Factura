@@ -20,6 +20,7 @@ export type {
 } from "./model/user.types";
 export type { PermissionCode } from "./model/permission.types";
 export { AuthLayout } from "./ui/AuthLayout";
+export { ServerSetupButton } from "./ui/ServerSetupButton";
 export { BrandingPanel } from "./ui/BrandingPanel";
 export { default as PinValidationDialog } from "./ui/PinValidationDialog";
 export { default as RoleGuard } from "./ui/RoleGuard";

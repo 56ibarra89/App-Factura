@@ -11,6 +11,7 @@ import {
 import { TouchApp } from "@mui/icons-material";
 import { useNavigate } from "react-router-dom";
 import { PasswordField } from "./PasswordField";
+import { ServerSetupButton } from "./ServerSetupButton";
 
 interface LoginFormProps {
   credentials: { username: string; password: string };
@@ -181,6 +182,7 @@ export const LoginForm = ({
           ? `PIN en pausa (${pinLockoutTime}s)`
           : "Ingresar con PIN táctil"}
       </Button>
+      <ServerSetupButton disabled={loading} />
     </Box>
   );
 };

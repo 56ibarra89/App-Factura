@@ -11,6 +11,7 @@ import {
 import WifiOffIcon from "@mui/icons-material/WifiOff";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import logoImg from "../../../assets/images/logo.png";
+import { ServerSetupButton } from "../../auth";
 import type { BackendConnectionStatus } from "../model/health.types";
 
 interface ConnectingServerScreenProps {
@@ -190,6 +191,9 @@ export const ConnectingServerScreen: React.FC<ConnectingServerScreenProps> = ({
           >
             {isChecking ? "Reintentando..." : "Reintentar ahora"}
           </Button>
+          <Box>
+            <ServerSetupButton disabled={false} />
+          </Box>
         </Paper>
       </Fade>
     </Box>
