@@ -660,8 +660,9 @@ test("F52: configuración dinámica de URL del backend y CSP adaptable en Electr
     compilerOptions: { module: ts.ModuleKind.CommonJS },
   }).outputText;
   const ipcSecExports = {};
+  const net = await import("node:net");
   new Function("require", "exports", ipcSecCompiled)(
-    (mod) => (mod === "node:net" ? { isIP: () => 0 } : {}),
+    (mod) => (mod === "node:net" ? net : {}),
     ipcSecExports,
   );
 
@@ -685,6 +686,13 @@ test("F52: configuración dinámica de URL del backend y CSP adaptable en Electr
   const cspHeader = ipcSecExports.buildElectronCspHeader("https://api.pizzatogo.ni");
   assert.match(cspHeader, /https:\/\/api\.pizzatogo\.ni/);
   assert.match(cspHeader, /wss:\/\/api\.pizzatogo\.ni/);
+
+  assert.equal(ipcSecExports.validateSetupApiBaseUrl("192.168.1.50:3000"), "http://192.168.1.50:3000");
+  assert.equal(ipcSecExports.validateSetupApiBaseUrl("100.64.0.10:3000"), "http://100.64.0.10:3000");
+  assert.equal(ipcSecExports.validateSetupApiBaseUrl("https://api.pizzatogo.ni/api/"), "https://api.pizzatogo.ni/api");
+  assert.equal(ipcSecExports.validateSetupApiBaseUrl("http://api.pizzatogo.ni"), null);
+  assert.equal(ipcSecExports.validateSetupApiBaseUrl("https://user:password@api.pizzatogo.ni"), null);
+  assert.equal(ipcSecExports.validateSetupApiBaseUrl("https://api.pizzatogo.ni?next=other"), null);
 
   const mainTsContent = fs.readFileSync(
     path.join(projectRoot, "electron", "main.ts"),
