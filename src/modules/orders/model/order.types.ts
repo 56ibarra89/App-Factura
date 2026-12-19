@@ -144,4 +144,7 @@ export interface Order extends OrderPromotionSelection {
   packagingRequested?: boolean;
   linkedTables?: string[];
   invoiceNumber?: string;
+  cancelReason?: string;
+  cancellationReasonLabel?: string;
+  cancelledAt?: Date;
 }

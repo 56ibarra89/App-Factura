@@ -1,4 +1,5 @@
 export { authService } from "./api/authService";
+export { authSessionGateway } from "./api/authSessionGateway";
 export { AuthProvider } from "./model/AuthProvider";
 export {
   AuthContext,

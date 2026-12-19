@@ -3,6 +3,7 @@ import PointOfSaleIcon from "@mui/icons-material/PointOfSale";
 import ListAltIcon from "@mui/icons-material/ListAlt";
 import TableRestaurantIcon from "@mui/icons-material/TableRestaurant";
 import AssessmentIcon from "@mui/icons-material/Assessment";
+import InsightsIcon from "@mui/icons-material/Insights";
 import LocalAtmIcon from "@mui/icons-material/LocalAtm";
 import CancelIcon from "@mui/icons-material/Cancel";
 import ReceiptIcon from "@mui/icons-material/Receipt";
@@ -85,6 +86,13 @@ export const getMenuItems = (): MenuItem[] => [
     icon: <AssessmentIcon fontSize="large" color="success" />,
     route: "/reporte",
     permission: PERMISSIONS.REPORTS_READ,
+    allowedRoles: ["admin"],
+  },
+  {
+    label: "Consulta del Dueño",
+    icon: <InsightsIcon fontSize="large" color="info" />,
+    route: "/consulta-dueno",
+    permission: PERMISSIONS.OWNER_READ,
     allowedRoles: ["admin"],
   },
   {

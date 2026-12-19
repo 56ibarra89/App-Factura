@@ -3,6 +3,7 @@ import {
   backupGateway,
   type BackupItem,
   type BackupConfig,
+  type BackupStatus,
   type BackupGateway,
   getBackupFileValidationError,
 } from "../api/backupGateway";
@@ -18,7 +19,10 @@ export const useBackups = (gateway: BackupGateway = backupGateway) => {
     minute: 0,
     backupOnShiftClose: true,
     retentionDays: 30,
+    minFreeDiskMb: 2048,
+    failureAlertThreshold: 2,
   });
+  const [status, setStatus] = useState<BackupStatus | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
@@ -68,14 +72,16 @@ export const useBackups = (gateway: BackupGateway = backupGateway) => {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [listData, configData] = await Promise.all([
+      const [listData, configData, statusData] = await Promise.all([
         gateway.list(),
         gateway.getConfig(),
+        gateway.getStatus ? gateway.getStatus().catch(() => null) : Promise.resolve(null),
       ]);
       setBackups(listData);
       if (configData) {
         setConfig(configData);
       }
+      setStatus(statusData);
     } catch (err: unknown) {
       showNotification(
         getErrorMessage(err, "Error al cargar la información de respaldos"),
@@ -96,6 +102,10 @@ export const useBackups = (gateway: BackupGateway = backupGateway) => {
     try {
       const newItem = await gateway.generate();
       setBackups((prev) => [newItem, ...prev.filter((b) => b.filename !== newItem.filename)]);
+      if (gateway.getStatus) {
+        const refreshedStatus = await gateway.getStatus().catch(() => null);
+        if (refreshedStatus) setStatus(refreshedStatus);
+      }
       showNotification(
         `¡Respaldo ${newItem.filename} generado exitosamente (${newItem.sizeMb} MB)!`,
         "success"
@@ -115,6 +125,10 @@ export const useBackups = (gateway: BackupGateway = backupGateway) => {
     try {
       const updated = await gateway.updateConfig(newConfig);
       setConfig(updated);
+      if (gateway.getStatus) {
+        const refreshedStatus = await gateway.getStatus().catch(() => null);
+        if (refreshedStatus) setStatus(refreshedStatus);
+      }
       showNotification("Configuración de respaldos guardada correctamente", "success");
     } catch (err: unknown) {
       showNotification(
@@ -223,6 +237,7 @@ export const useBackups = (gateway: BackupGateway = backupGateway) => {
   return {
     backups,
     config,
+    status,
     loading,
     generating,
     savingConfig,

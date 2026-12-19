@@ -5,24 +5,32 @@ import {
   orderMutations,
 } from "../../model/orderDomain";
 import type { OrderPreferencesGateway } from "../../api/orderPreferencesGateway";
-import type { OrderCreationGateway } from "../../api/ordersGateway";
+import type {
+  CurrentOrdersGateway,
+  OrderCreationGateway,
+} from "../../api/ordersGateway";
 import type { OrderCommands } from "../../model/order-context.types";
 import type { Order } from "../../model/order.types";
+import { reconcileOrders } from "../useOrderSynchronization";
 import type { OrderStateUpdater } from "../useOrderStore";
 
 interface UseOrderCollectionCommandsOptions {
   username: string | null;
+  canReadOrders?: boolean;
   ordersRef: MutableRefObject<Order[]>;
   updateOrders(updater: OrderStateUpdater): void;
   gateway: OrderCreationGateway;
+  currentOrdersGateway?: CurrentOrdersGateway;
   preferencesGateway: OrderPreferencesGateway;
 }
 
 export function useOrderCollectionCommands({
   username,
+  canReadOrders = true,
   ordersRef,
   updateOrders,
   gateway,
+  currentOrdersGateway,
   preferencesGateway,
 }: UseOrderCollectionCommandsOptions) {
   const addOrder = useCallback<OrderCommands["addOrder"]>(
@@ -94,6 +102,25 @@ export function useOrderCollectionCommands({
     [gateway, updateOrders, username],
   );
 
+  const refreshOrders = useCallback<NonNullable<OrderCommands["refreshOrders"]>>(
+    async () => {
+      if (!canReadOrders || !currentOrdersGateway) {
+        return ordersRef.current;
+      }
+      const [backendOrders, hiddenOrderIds] = await Promise.all([
+        currentOrdersGateway.listCurrent(),
+        preferencesGateway.getHiddenOrderIds().catch(() => [] as string[]),
+      ]);
+      let nextOrders = ordersRef.current;
+      updateOrders((current) => {
+        nextOrders = reconcileOrders(current, backendOrders, hiddenOrderIds);
+        return nextOrders;
+      });
+      return nextOrders;
+    },
+    [canReadOrders, currentOrdersGateway, ordersRef, preferencesGateway, updateOrders],
+  );
+
   const removeOrder = useCallback<
     OrderCommands["removeOrder"]
   >(
@@ -153,6 +180,7 @@ export function useOrderCollectionCommands({
 
   return {
     addOrder,
+    refreshOrders,
     removeOrder,
     clearHistory,
   };

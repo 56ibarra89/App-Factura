@@ -3,6 +3,7 @@ import { Box, Typography } from "@mui/material";
 import { BackButton, PageHeader } from "../../../shared/ui";
 import type { Invoice } from "../model/invoice.types";
 import InvoiceDetailsDialog from "../ui/InvoiceDetailsDialog";
+import { invoiceGateway } from "../api/invoiceGateway";
 import { useInvoiceHistory } from "../hooks/useInvoiceHistory";
 import InvoiceFilters from "../ui/InvoiceFilters";
 import InvoiceTable from "../ui/InvoiceTable";
@@ -41,6 +42,20 @@ const InvoicesPage = ({ printer = receiptPrinter }: InvoicesPageProps) => {
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [orderToPrint, setOrderToPrint] = useState<Invoice | null>(null);
   const [isViewOnly, setIsViewOnly] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  const handleDownloadPdf = async () => {
+    if (!selectedOrder) return;
+    setDownloadingPdf(true);
+    try {
+      await invoiceGateway.downloadPdf(
+        selectedOrder.id,
+        selectedOrder.invoiceNumber,
+      );
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   const handlePrint = (order: Invoice) => {
     setIsViewOnly(false);
@@ -148,6 +163,8 @@ const InvoicesPage = ({ printer = receiptPrinter }: InvoicesPageProps) => {
           confirmText="Imprimir"
           showConfirmButton={!isViewOnly}
           onConfirm={handleConfirmPrint}
+          onDownloadPdf={handleDownloadPdf}
+          downloadingPdf={downloadingPdf}
         />
       )}
 

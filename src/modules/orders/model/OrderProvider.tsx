@@ -60,6 +60,7 @@ export function OrderProvider({
 }: OrderProviderProps) {
   const { username, isLoggedIn, hasPermission } = useAuth();
   const { orders, ordersRef, updateOrders } = useOrderStore();
+  const canReadOrders = isLoggedIn && hasPermission("orders.read");
   const {
     currentOrders = defaultOrdersGateway,
     creation = defaultOrdersGateway,
@@ -72,7 +73,7 @@ export function OrderProvider({
   } = gateways;
 
   useOrderSynchronization({
-    isLoggedIn: isLoggedIn && hasPermission("orders.read"),
+    isLoggedIn: canReadOrders,
     canReadHiddenOrders: hasPermission("orders.read"),
     ordersRef,
     updateOrders,
@@ -84,8 +85,10 @@ export function OrderProvider({
 
   const commands = useOrderCommandHandlers({
     username,
+    canReadOrders,
     ordersRef,
     updateOrders,
+    currentOrdersGateway: currentOrders,
     creationGateway: creation,
     statusGateway: status,
     itemsGateway: items,

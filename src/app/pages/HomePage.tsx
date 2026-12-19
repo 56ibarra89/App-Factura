@@ -12,6 +12,7 @@ import { PERMISSIONS, useAuth } from "../../modules/auth";
 import { useCaja } from "../../modules/cash-register";
 import { deliveryGateway, DriverDeliveriesModal } from "../../modules/delivery";
 import { ordersRealtimeGateway, useOrderQueries } from "../../modules/orders";
+import { ActiveServerStatusBar } from "../../modules/contingency";
 
 const HomePage = () => {
   const navigate = useNavigate();
@@ -147,6 +148,8 @@ const HomePage = () => {
         }
         actions={<AccountMenu />}
       />
+
+      <ActiveServerStatusBar />
 
       {/* Cuadrícula de menú */}
       <Box

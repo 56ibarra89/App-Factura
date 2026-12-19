@@ -1,5 +1,6 @@
 export { OrderProvider } from "./model/OrderProvider";
 export type { OrderProviderGateways } from "./model/OrderProvider";
+export { orderSelectors } from "./model/orderDomain";
 export {
   useOrderCommands,
   useOrderContext,
@@ -62,6 +63,16 @@ export type {
   OrderRealtimeHandlers,
   OrdersRealtimeGateway,
 } from "./api/ordersRealtimeGateway";
+export {
+  acquirePersistentPaymentAttemptId,
+  clearPersistentPaymentAttemptId,
+  runWithPersistentPaymentAttempt,
+  shouldRetainPaymentAttemptOnError,
+} from "./model/paymentAttemptTracker";
+export type {
+  PaymentAttemptIntentInput,
+  PaymentAttemptOperationKind,
+} from "./model/paymentAttemptTracker";
 export { default as OrdersPage } from "./pages/OrdersPage";
 export { default as KdsPage } from "./pages/KdsPage";
 export { default as KitchenModifierChips } from "./ui/KitchenModifierChips";

@@ -40,6 +40,12 @@ export const BackupConfigCard: React.FC<BackupConfigCardProps> = ({
     config.backupOnShiftClose
   );
   const [retentionDays, setRetentionDays] = useState(config.retentionDays);
+  const [minFreeDiskMb, setMinFreeDiskMb] = useState(
+    config.minFreeDiskMb ?? 2048
+  );
+  const [failureAlertThreshold, setFailureAlertThreshold] = useState(
+    config.failureAlertThreshold ?? 2
+  );
 
   useEffect(() => {
     setEnabled(config.enabled);
@@ -47,6 +53,8 @@ export const BackupConfigCard: React.FC<BackupConfigCardProps> = ({
     setMinute(config.minute);
     setBackupOnShiftClose(config.backupOnShiftClose);
     setRetentionDays(config.retentionDays);
+    setMinFreeDiskMb(config.minFreeDiskMb ?? 2048);
+    setFailureAlertThreshold(config.failureAlertThreshold ?? 2);
   }, [config]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -57,6 +65,8 @@ export const BackupConfigCard: React.FC<BackupConfigCardProps> = ({
       minute,
       backupOnShiftClose,
       retentionDays,
+      minFreeDiskMb,
+      failureAlertThreshold,
     });
   };
 
@@ -65,7 +75,9 @@ export const BackupConfigCard: React.FC<BackupConfigCardProps> = ({
     hour !== config.hour ||
     minute !== config.minute ||
     backupOnShiftClose !== config.backupOnShiftClose ||
-    retentionDays !== config.retentionDays;
+    retentionDays !== config.retentionDays ||
+    minFreeDiskMb !== (config.minFreeDiskMb ?? 2048) ||
+    failureAlertThreshold !== (config.failureAlertThreshold ?? 2);
 
   return (
     <Card
@@ -134,34 +146,34 @@ export const BackupConfigCard: React.FC<BackupConfigCardProps> = ({
             {enabled && (
               <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, alignItems: "flex-start", mt: 1, bgcolor: "action.hover", p: 1.5, borderRadius: 2 }}>
                 <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, width: "100%" }}>
-                  <TextField  
-                    select  
-                    size="small"  
-                    label="Hora"  
-                    value={hour}  
-                    onChange={(e) => setHour(Number(e.target.value))}  
-                    sx={{ flex: "1 1 130px", minWidth: 130, bgcolor: "background.paper" }}  
-                  >  
-                    {Array.from({ length: 24 }).map((_, i) => (  
-                      <MenuItem key={i} value={i}>  
-                        {String(i).padStart(2, "0")}:00  
-                      </MenuItem>  
-                    ))}  
-                  </TextField>  
-    
-                  <TextField  
-                    select  
-                    size="small"  
-                    label="Minuto"  
-                    value={minute}  
-                    onChange={(e) => setMinute(Number(e.target.value))}  
-                    sx={{ flex: "1 1 110px", minWidth: 110, bgcolor: "background.paper" }}  
-                  >  
-                    {[0, 15, 30, 45].map((m) => (  
-                      <MenuItem key={m} value={m}>  
-                        :{String(m).padStart(2, "0")}  
-                      </MenuItem>  
-                    ))}  
+                  <TextField
+                    select
+                    size="small"
+                    label="Hora"
+                    value={hour}
+                    onChange={(e) => setHour(Number(e.target.value))}
+                    sx={{ flex: "1 1 130px", minWidth: 130, bgcolor: "background.paper" }}
+                  >
+                    {Array.from({ length: 24 }).map((_, i) => (
+                      <MenuItem key={i} value={i}>
+                        {String(i).padStart(2, "0")}:00
+                      </MenuItem>
+                    ))}
+                  </TextField>
+
+                  <TextField
+                    select
+                    size="small"
+                    label="Minuto"
+                    value={minute}
+                    onChange={(e) => setMinute(Number(e.target.value))}
+                    sx={{ flex: "1 1 110px", minWidth: 110, bgcolor: "background.paper" }}
+                  >
+                    {[0, 15, 30, 45].map((m) => (
+                      <MenuItem key={m} value={m}>
+                        :{String(m).padStart(2, "0")}
+                      </MenuItem>
+                    ))}
                   </TextField>
                 </Box>
 
@@ -209,19 +221,19 @@ export const BackupConfigCard: React.FC<BackupConfigCardProps> = ({
 
           <Divider sx={{ my: 2.5 }} />
 
-          {/* Opción 3: Política de Retención */}
+          {/* Opción 3: Política de Retención y Alertas */}
           <Box sx={{ mb: 3 }}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
               <DeleteSweepIcon color="primary" fontSize="small" />
               <Typography variant="subtitle2" fontWeight={700}>
-                Política de Retención y Limpieza
+                Política de Retención y Alertas
               </Typography>
             </Box>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              Las copias de seguridad anteriores al período seleccionado serán depuradas automáticamente para optimizar espacio en disco.
+              Las copias de seguridad anteriores al período seleccionado serán depuradas automáticamente y se vigilará el espacio disponible.
             </Typography>
 
-            <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
+            <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", mb: 2 }}>
               {[15, 30, 60].map((days) => (
                 <Chip
                   key={days}
@@ -233,6 +245,33 @@ export const BackupConfigCard: React.FC<BackupConfigCardProps> = ({
                   sx={{ fontWeight: 700, px: 1 }}
                 />
               ))}
+            </Box>
+
+            <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
+              <TextField
+                size="small"
+                type="number"
+                label="Aviso disco libre mín. (MB)"
+                inputProps={{ min: 128, step: 256 }}
+                value={minFreeDiskMb}
+                onChange={(e) =>
+                  setMinFreeDiskMb(Math.max(128, Number(e.target.value) || 128))
+                }
+                sx={{ flex: "1 1 170px" }}
+              />
+              <TextField
+                size="small"
+                type="number"
+                label="Fallos seguidos para alerta"
+                inputProps={{ min: 1, max: 20 }}
+                value={failureAlertThreshold}
+                onChange={(e) =>
+                  setFailureAlertThreshold(
+                    Math.min(20, Math.max(1, Number(e.target.value) || 1))
+                  )
+                }
+                sx={{ flex: "1 1 170px" }}
+              />
             </Box>
           </Box>
 

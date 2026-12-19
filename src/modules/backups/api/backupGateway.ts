@@ -1,4 +1,4 @@
-import { apiClient, authorizedFetch } from "../../../shared/api";
+import { ApiClientError, apiClient, authorizedFetch } from "../../../shared/api";
 
 export const MAX_BACKUP_UPLOAD_BYTES = 100 * 1024 * 1024;
 export const MAX_BACKUP_UPLOAD_MB = MAX_BACKUP_UPLOAD_BYTES / (1024 * 1024);
@@ -34,6 +34,29 @@ export interface BackupConfig {
   minute: number;
   backupOnShiftClose: boolean;
   retentionDays: number;
+  minFreeDiskMb?: number;
+  failureAlertThreshold?: number;
+}
+
+export interface BackupStatus {
+  externalDestinationConfigured: boolean;
+  singleDiskRisk: boolean;
+  availableDiskBytes: number | null;
+  availableDiskMb: number | null;
+  totalDiskBytes: number | null;
+  totalDiskMb: number | null;
+  minFreeDiskMb: number;
+  lowDiskAlert: boolean;
+  failureAlertThreshold: number;
+  consecutiveFailures: number;
+  repeatedFailureAlert: boolean;
+  lastAttemptAt: string | null;
+  lastResult: "SUCCESS" | "FAILED" | null;
+  lastBackupFilename: string | null;
+  lastBackupType: BackupType | null;
+  lastSizeBytes: number | null;
+  lastSizeMb: number | null;
+  lastError: string | null;
 }
 
 export interface RestoreResult {
@@ -45,6 +68,7 @@ export interface RestoreResult {
 
 export interface BackupGateway {
   list(): Promise<BackupItem[]>;
+  getStatus?(): Promise<BackupStatus | null>;
   generate(): Promise<BackupItem>;
   getConfig(): Promise<BackupConfig>;
   updateConfig(config: Partial<BackupConfig>): Promise<BackupConfig>;
@@ -58,6 +82,17 @@ export const backupGateway: BackupGateway = {
   async list(): Promise<BackupItem[]> {
     const data = await apiClient("/backups");
     return data || [];
+  },
+
+  async getStatus(): Promise<BackupStatus | null> {
+    try {
+      return await apiClient<BackupStatus>("/backups/status");
+    } catch (error: unknown) {
+      if (error instanceof ApiClientError && error.status === 404) {
+        return null;
+      }
+      throw error;
+    }
   },
 
   async generate(): Promise<BackupItem> {

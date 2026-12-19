@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { customerRepository, type Customer } from "../../customers";
 import { ApiClientError } from "../../../shared/api";
 import type { CheckoutFormValues } from "../model/checkout.types";
+import { isConflictHttpError } from "../model/tableOrderConflict";
 import type { OrderItem, OrderType } from "../../orders";
 import type { AppliedPromotion } from "../../promotions";
 import { checkoutGateway, type CheckoutGateway } from "../api/checkoutGateway";
@@ -61,6 +62,7 @@ export function useCheckoutDialog({
 }: UseCheckoutDialogOptions) {
   const [toastOpen, setToastOpen] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [isConflictError, setIsConflictError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSavingCustomer, setIsSavingCustomer] = useState(false);
   const [deliveryOverride, setDeliveryOverride] = useState<{ amount: string; reason: string } | null>(null);
@@ -230,6 +232,7 @@ export function useCheckoutDialog({
   useEffect(() => {
     if (!open) return;
     setSubmitError("");
+    setIsConflictError(false);
     setDeliveryOverride(null);
     setIsSubmitting(false);
     setIsSavingCustomer(false);
@@ -316,10 +319,12 @@ export function useCheckoutDialog({
     if (isPrintRetry) {
       submissionLock.current = true;
       setSubmitError("");
+      setIsConflictError(false);
       setIsSubmitting(true);
       try {
         await executeFinalSubmission();
       } catch (error: unknown) {
+        setIsConflictError(isConflictHttpError(error));
         setSubmitError(
           error instanceof Error
             ? error.message
@@ -336,9 +341,11 @@ export function useCheckoutDialog({
     submissionLock.current = true;
     setIsSubmitting(true);
     setSubmitError("");
+    setIsConflictError(false);
     try {
       await executeFinalSubmission();
     } catch (error: unknown) {
+      setIsConflictError(isConflictHttpError(error));
       setSubmitError(
         error instanceof Error
           ? error.message
@@ -357,6 +364,7 @@ export function useCheckoutDialog({
     setIsSavingCustomer(true);
     setMatchDialogOpen(false);
     setSubmitError("");
+    setIsConflictError(false);
     try {
       let savedCustomer: Customer;
       if (selectedCustomerId) {
@@ -416,6 +424,7 @@ export function useCheckoutDialog({
     setDeliveryOverride,
     canConfirm,
     submitError,
+    isConflictError,
     isSubmitting,
     isSavingCustomer,
     canReadCustomers,

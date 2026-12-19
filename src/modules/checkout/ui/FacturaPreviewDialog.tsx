@@ -42,6 +42,8 @@ interface FacturaPreviewDialogProps {
   onRemovePromotion?: () => void;
   onClose: () => void;
   onConfirm: (values: CheckoutFormValues) => void | Promise<void>;
+  onReloadConflict?: () => void | Promise<void>;
+  reloadConflictLabel?: string;
   title?: string;
   confirmText?: string;
   isTableMode?: boolean;
@@ -72,6 +74,8 @@ export default function FacturaPreviewDialog({
   onRemovePromotion,
   onClose,
   onConfirm,
+  onReloadConflict,
+  reloadConflictLabel = "Recargar cuenta",
   title = "Resumen de Factura",
   confirmText = "Confirmar pedido",
   isTableMode = false,
@@ -303,7 +307,26 @@ export default function FacturaPreviewDialog({
             </>
           )}
           {checkout.submitError && (
-            <Alert severity="error" sx={{ mt: 2 }}>
+            <Alert
+              severity="error"
+              sx={{ mt: 2 }}
+              action={
+                checkout.isConflictError && onReloadConflict ? (
+                  <Button
+                    color="inherit"
+                    size="small"
+                    variant="outlined"
+                    disabled={checkoutBusy}
+                    onClick={() => {
+                      void onReloadConflict();
+                    }}
+                    sx={{ fontWeight: 700, textTransform: "none", whiteSpace: "nowrap" }}
+                  >
+                    {reloadConflictLabel}
+                  </Button>
+                ) : undefined
+              }
+            >
               {checkout.submitError}
             </Alert>
           )}

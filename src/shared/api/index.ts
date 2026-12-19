@@ -18,3 +18,14 @@ export {
 export type { AccessTokenStore } from "./accessTokenStore";
 export { runtimeConfigGateway } from "./runtimeConfigGateway";
 export type { RuntimeConfigGateway } from "./runtimeConfigGateway";
+export {
+  describeServerOperationalMode,
+  formatServerHostLabel,
+  probeServerIdentity,
+} from "./serverIdentity";
+export type {
+  ServerAllowedOperations,
+  ServerIdentityInfo,
+  ServerModePresentation,
+  ServerOperationalMode,
+} from "./serverIdentity";

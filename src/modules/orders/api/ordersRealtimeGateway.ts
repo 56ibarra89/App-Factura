@@ -26,6 +26,7 @@ export interface OrderRealtimeHandlers {
 
 export interface OrdersRealtimeGateway {
   subscribe(handlers: OrderRealtimeHandlers): () => void;
+  resetConnection?(): void;
 }
 
 interface BackendOrderRealtimeEvent {
@@ -150,22 +151,43 @@ const listeners = new Set<OrderRealtimeHandlers>();
 let releaseSocket: (() => void) | undefined;
 let connected = false;
 
+function createMultiplexedSocket(): () => void {
+  return connectOrdersSocket({
+    onOrderChanged: (event) =>
+      listeners.forEach((listener) => listener.onOrderChanged(event)),
+    onConnect: () => {
+      connected = true;
+      listeners.forEach((listener) => listener.onConnect());
+    },
+    onDisconnect: () => {
+      connected = false;
+      listeners.forEach((listener) => listener.onDisconnect());
+    },
+    onError: (error) =>
+      listeners.forEach((listener) => listener.onError(error)),
+  });
+}
+
+function reconnectToCurrentNamespace(): void {
+  releaseSocket?.();
+  releaseSocket = undefined;
+  connected = false;
+  if (listeners.size > 0 && accessTokenStore.get()) {
+    releaseSocket = createMultiplexedSocket();
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("appfactura:server-changed", () => {
+    reconnectToCurrentNamespace();
+  });
+}
+
 export const ordersRealtimeGateway: OrdersRealtimeGateway = {
   subscribe(handlers) {
     listeners.add(handlers);
     if (!releaseSocket) {
-      releaseSocket = connectOrdersSocket({
-        onOrderChanged: (event) => listeners.forEach((listener) => listener.onOrderChanged(event)),
-        onConnect: () => {
-          connected = true;
-          listeners.forEach((listener) => listener.onConnect());
-        },
-        onDisconnect: () => {
-          connected = false;
-          listeners.forEach((listener) => listener.onDisconnect());
-        },
-        onError: (error) => listeners.forEach((listener) => listener.onError(error)),
-      });
+      releaseSocket = createMultiplexedSocket();
     } else if (connected) {
       handlers.onConnect();
     }
@@ -177,5 +199,8 @@ export const ordersRealtimeGateway: OrdersRealtimeGateway = {
       releaseSocket = undefined;
       connected = false;
     };
+  },
+  resetConnection() {
+    reconnectToCurrentNamespace();
   },
 };

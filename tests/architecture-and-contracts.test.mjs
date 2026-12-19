@@ -1572,3 +1572,504 @@ test("RD-05: la respuesta tardía y la sesión anterior no cambian los precios e
   assert.deepEqual(rendered, [120]);
   assert.deepEqual(errors, []);
 });
+
+test("Entrega 1: clasifica conflictos 409 de mesa ocupada frente a versión desactualizada", async () => {
+  const ts = await import("typescript");
+  const source = fs.readFileSync(
+    path.join(modulesRoot, "checkout/model/tableOrderConflict.ts"),
+    "utf8",
+  );
+  class FakeApiClientError extends Error {
+    constructor(message, status, retryAfterSeconds, code) {
+      super(message);
+      this.status = status;
+      this.retryAfterSeconds = retryAfterSeconds;
+      this.code = code;
+    }
+  }
+  const exports = {};
+  new Function("require", "exports", ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText)(() => ({ ApiClientError: FakeApiClientError }), exports);
+
+  const occupied = exports.resolveTableOrderConflict(
+    new FakeApiClientError(
+      "Una o más mesas de destino ya tienen otra cuenta activa.",
+      409,
+      undefined,
+      "TABLE_ALREADY_HAS_ACTIVE_ORDER",
+    ),
+    { tableId: "T-1-M1", hasBoundOrder: false },
+  );
+  assert.deepEqual(occupied, {
+    kind: "table-occupied",
+    tableId: "T-1-M1",
+    message: "Una o más mesas de destino ya tienen otra cuenta activa.",
+  });
+  assert.equal(exports.getTableConflictActionLabel(occupied.kind), "Abrir cuenta existente");
+
+  const stale = exports.resolveTableOrderConflict(
+    new FakeApiClientError(
+      "La orden fue modificada por otra terminal.",
+      409,
+      undefined,
+      "ORDER_VERSION_CONFLICT",
+    ),
+    { tableId: "T-1-M1", hasBoundOrder: true },
+  );
+  assert.deepEqual(stale, {
+    kind: "version-outdated",
+    tableId: "T-1-M1",
+    message: "La orden fue modificada por otra terminal.",
+  });
+  assert.equal(exports.getTableConflictActionLabel(stale.kind), "Recargar cuenta actualizada");
+
+  assert.equal(
+    exports.resolveTableOrderConflict(
+      new FakeApiClientError("Error interno", 500),
+      { tableId: "T-1-M1", hasBoundOrder: true },
+    ),
+    null,
+  );
+});
+
+test("Entrega 1: backupGateway.getStatus lee /backups/status y tolera 404 en servidores previos", async () => {
+  const ts = await import("typescript");
+  const source = fs.readFileSync(
+    path.join(modulesRoot, "backups/api/backupGateway.ts"),
+    "utf8",
+  );
+  class FakeApiClientError extends Error {
+    constructor(message, status) {
+      super(message);
+      this.status = status;
+    }
+  }
+  let shouldReturn404 = false;
+  const sampleStatus = {
+    externalDestinationConfigured: false,
+    singleDiskRisk: true,
+    availableDiskMb: 12000,
+    lowDiskAlert: false,
+    repeatedFailureAlert: false,
+    consecutiveFailures: 0,
+    lastResult: "SUCCESS",
+  };
+  const exports = {};
+  new Function("require", "exports", ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText)(() => ({
+    ApiClientError: FakeApiClientError,
+    authorizedFetch: async () => ({}),
+    apiClient: async (endpoint) => {
+      assert.equal(endpoint, "/backups/status");
+      if (shouldReturn404) {
+        throw new FakeApiClientError("Not Found", 404);
+      }
+      return sampleStatus;
+    },
+  }), exports);
+
+  const ok = await exports.backupGateway.getStatus();
+  assert.deepEqual(ok, sampleStatus);
+
+  shouldReturn404 = true;
+  const fallback = await exports.backupGateway.getStatus();
+  assert.equal(fallback, null);
+});
+
+test("Entrega 3: ownerFreshnessDomain calcula rangos en Managua, frescura <= 60s y totales multimoneda", async () => {
+  const ts = await import("typescript");
+  const compile = (file) =>
+    ts.transpileModule(fs.readFileSync(file, "utf8"), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText;
+
+  const formatExports = {};
+  new Function(
+    "exports",
+    compile(path.join(sharedRoot, "format/businessTime.ts")),
+  )(formatExports);
+
+  const domainExports = {};
+  new Function(
+    "require",
+    "exports",
+    compile(
+      path.join(modulesRoot, "owner-portal/model/ownerFreshnessDomain.ts"),
+    ),
+  )(() => formatExports, domainExports);
+
+  const range12m = domainExports.resolveOwnerDateRange(
+    "twelve_months",
+    "",
+    "",
+    new Date("2026-12-07T18:00:00.000Z"),
+  );
+  assert.equal(range12m.dateError, null);
+  assert.ok(range12m.startDate instanceof Date);
+  assert.ok(range12m.endDate instanceof Date);
+
+  const invalidRange = domainExports.resolveOwnerDateRange(
+    "custom",
+    "2024-01-01",
+    "2026-12-07",
+  );
+  assert.match(invalidRange.dateError, /366 días/);
+
+  const upToDate = domainExports.describeOwnerFreshness({
+    operationalMode: "read_only_query",
+    targetVisibilitySeconds: 60,
+    staleThresholdSeconds: 60,
+    unknownThresholdSeconds: 3600,
+    lastConfirmedBatchAt: "2026-12-07T17:59:45.000Z",
+    lastReplicatedEventAt: "2026-12-07T17:59:45.000Z",
+    ageSinceLastBatchSeconds: 15,
+    freshnessStatus: "UP_TO_DATE",
+    meetsSixtySecondTarget: true,
+    hasPendingGaps: false,
+    hasActiveSyncError: false,
+    lastSyncError: null,
+    serverTimestamp: "2026-12-07T18:00:00.000Z",
+    notice: "Datos al día.",
+  });
+  assert.equal(upToDate.severity, "success");
+  assert.equal(upToDate.statusBadgeLabel, "Al día (<= 60s)");
+  assert.equal(upToDate.modeBadgeLabel, "Consulta Remota (Solo Lectura)");
+
+  const usdEntry = {
+    currency: "USD",
+    originalAmount: 25,
+    baseAmountNio: 915,
+    transactionCount: 2,
+  };
+  assert.equal(
+    domainExports.formatCurrencyBreakdownPrimaryValue(usdEntry),
+    "US$25.00",
+  );
+  assert.match(
+    domainExports.formatCurrencyBreakdownSubtitle(usdEntry),
+    /Equiv\. C\$915\.00/,
+  );
+  assert.equal(
+    domainExports.shouldSurfaceCapacityWarning({
+      alertLevel: "WARNING_70",
+    }),
+    true,
+  );
+});
+
+test("Entrega 3: ownerPortalGateway valida contratos, descarga PDF bajo demanda y useOwnerPortal no ejecuta keep-alive periódico", async () => {
+  const ts = await import("typescript");
+  const gatewaySource = fs.readFileSync(
+    path.join(modulesRoot, "owner-portal/api/ownerPortalGateway.ts"),
+    "utf8",
+  );
+  const calls = [];
+  const exports = {};
+  new Function(
+    "require",
+    "exports",
+    ts.transpileModule(gatewaySource, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText,
+  )((mod) => {
+    if (mod.endsWith("/shared/api")) {
+      return {
+        apiClient: async (endpoint, options) => {
+          calls.push({ kind: "apiClient", endpoint, options });
+          if (endpoint.startsWith("/owner/overview")) {
+            return options.validateResponse({
+              salesReport: { totalSales: 500 },
+              currencyTotals: [],
+              orderStatusCounts: { total: 1 },
+              freshness: { freshnessStatus: "UP_TO_DATE" },
+            });
+          }
+          if (endpoint.startsWith("/owner/orders?")) {
+            return options.validateResponse({
+              items: [{ id: "ord-1", items: [], payments: [], total: 500, status: "paid", timestamp: "2026-12-07T18:00:00.000Z" }],
+              total: 1,
+              page: 1,
+              pageSize: 15,
+              totalPages: 1,
+              paymentMethodOptions: [],
+            });
+          }
+          return options.validateResponse({ usedMb: 20, planMaxMb: 1024 });
+        },
+        authorizedFetch: async (endpoint, options) => {
+          calls.push({ kind: "authorizedFetch", endpoint, options });
+          return {
+            blob: async () => new Blob(["%PDF-1.4 mock"], { type: "application/pdf" }),
+            headers: {
+              get: (name) =>
+                name === "Content-Disposition"
+                  ? 'attachment; filename="factura-FAC-000999.pdf"'
+                  : null,
+            },
+          };
+        },
+      };
+    }
+    if (mod.endsWith("/shared/format")) {
+      return { BUSINESS_TIMEZONE_OFFSET_MINUTES: 360 };
+    }
+    return {
+      mapBackendOrderToFrontend: (raw) => ({ ...raw, mapped: true }),
+    };
+  }, exports);
+
+  const overview = await exports.ownerPortalGateway.getOverview(
+    new Date("2026-12-07T06:00:00.000Z"),
+    new Date("2026-12-08T05:59:59.999Z"),
+  );
+  assert.equal(overview.salesReport.totalSales, 500);
+
+  const list = await exports.ownerPortalGateway.listOrders({
+    startDate: new Date("2026-12-07T06:00:00.000Z"),
+    endDate: new Date("2026-12-08T05:59:59.999Z"),
+    page: 1,
+    pageSize: 15,
+    view: "invoices",
+    statuses: ["paid", "cancelled"],
+  });
+  assert.equal(list.items[0].mapped, true);
+  assert.match(calls[1].endpoint, /statuses=paid%2Ccancelled/);
+
+  const pdf = await exports.ownerPortalGateway.downloadInvoicePdf(
+    "ord-999",
+    "FAC-000999",
+  );
+  assert.equal(pdf.filename, "factura-FAC-000999.pdf");
+  assert.ok(pdf.byteLength > 0);
+
+  const hookContent = fs.readFileSync(
+    path.join(modulesRoot, "owner-portal/hooks/useOwnerPortal.ts"),
+    "utf8",
+  );
+  assert.doesNotMatch(hookContent, /setInterval/);
+
+  const routerContent = fs.readFileSync(
+    path.join(projectRoot, "src/app/router/index.tsx"),
+  "utf8",
+  );
+  assert.match(routerContent, /path="\/consulta-dueno"/);
+  assert.match(routerContent, /PERMISSIONS\.OWNER_READ/);
+});
+
+test("Entrega 5: paymentAttemptTracker reutiliza paymentAttemptId ante pérdida de respuesta HTTP y lo renueva si cambia el cobro", async () => {
+  const ts = await import("typescript");
+  const trackerSource = fs.readFileSync(
+    path.join(modulesRoot, "orders/model/paymentAttemptTracker.ts"),
+    "utf8",
+  );
+
+  class FakeApiClientError extends Error {
+    constructor(message, status, code) {
+      super(message);
+      this.status = status;
+      this.code = code;
+    }
+  }
+
+  const mapStore = new Map();
+  const fakeStorage = {
+    getItem: (k) => mapStore.get(k) ?? null,
+    setItem: (k, v) => {
+      mapStore.set(k, v);
+    },
+    removeItem: (k) => {
+      mapStore.delete(k);
+    },
+  };
+
+  const exports = {};
+  new Function(
+    "require",
+    "exports",
+    ts.transpileModule(trackerSource, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText,
+  )((mod) => {
+    if (mod.endsWith("/shared/api")) {
+      return {
+        ApiClientError: FakeApiClientError,
+        getApiBaseUrl: () => "http://192.168.1.50:3000",
+      };
+    }
+    return { localStore: fakeStorage };
+  }, exports);
+
+  const seenAttemptIds = [];
+  let shouldFailNetwork = true;
+  const intent = {
+    operation: "FINALIZE",
+    targetOrderId: "ord-501",
+    payments: [{ method: "TARJETA", amount: 420, currency: "NIO", reference: "BAC-1001" }],
+  };
+
+  await assert.rejects(
+    () =>
+      exports.runWithPersistentPaymentAttempt(
+        intent,
+        async (attemptId) => {
+          seenAttemptIds.push(attemptId);
+          if (shouldFailNetwork) {
+            throw new FakeApiClientError("Timeout esperando confirmación", 408);
+          }
+          return "FAC-001";
+        },
+        { storage: fakeStorage },
+      ),
+    /Timeout/,
+  );
+
+  // Al reintentar el mismo cobro tras timeout, DEBE enviar exactamente el mismo paymentAttemptId
+  shouldFailNetwork = false;
+  const recoveredInvoice = await exports.runWithPersistentPaymentAttempt(
+    intent,
+    async (attemptId) => {
+      seenAttemptIds.push(attemptId);
+      return "FAC-001";
+    },
+    { storage: fakeStorage },
+  );
+  assert.equal(recoveredInvoice, "FAC-001");
+  assert.equal(seenAttemptIds.length, 2);
+  assert.match(seenAttemptIds[0], /^PAY-/);
+  assert.equal(seenAttemptIds[1], seenAttemptIds[0]);
+  // Una vez confirmado el cobro, el registro temporal se limpia del almacenamiento local
+  assert.equal(mapStore.size, 0);
+
+  // Si un cobro queda pendiente por caída de red pero el cajero modifica el monto/método antes de reintentar, emite un nuevo ID
+  const idBeforeEdit = exports.acquirePersistentPaymentAttemptId(intent, {
+    storage: fakeStorage,
+  });
+  const idAfterEdit = exports.acquirePersistentPaymentAttemptId(
+    {
+      ...intent,
+      payments: [{ method: "EFECTIVO", amount: 420, currency: "NIO" }],
+    },
+    { storage: fakeStorage },
+  );
+  assert.notEqual(idAfterEdit, idBeforeEdit);
+});
+
+test("Entrega 5: transición guiada de servidor verifica modo operativo, reinicia sesión/realtime y ningún fallo de red cambia automáticamente el servidor", async () => {
+  const ts = await import("typescript");
+
+  const identitySource = fs.readFileSync(
+    path.join(sharedRoot, "api/serverIdentity.ts"),
+    "utf8",
+  );
+  const identityExports = {};
+  new Function(
+    "require",
+    "exports",
+    ts.transpileModule(identitySource, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText,
+  )(() => ({
+    getApiBaseUrl: () => "http://192.168.1.50:3000",
+    normalizeApiBaseUrl: (u) => String(u ?? "").trim().replace(/\/+$/, ""),
+  }), identityExports);
+
+  assert.equal(
+    identityExports.describeServerOperationalMode("contingency", true).badgeLabel,
+    "Contingencia en Nube Activa",
+  );
+  assert.equal(
+    identityExports.describeServerOperationalMode("recovery", false)
+      .cashierWritesAllowed,
+    false,
+  );
+
+  const transitionSource = fs.readFileSync(
+    path.join(modulesRoot, "contingency/model/serverTransitionDomain.ts"),
+    "utf8",
+  );
+  const transitionExports = {};
+  new Function(
+    "require",
+    "exports",
+    ts.transpileModule(transitionSource, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText,
+  )(() => ({
+    ...identityExports,
+    normalizeApiBaseUrl: (u) => String(u ?? "").trim().replace(/\/+$/, ""),
+  }), transitionExports);
+
+  const evalRecovery = transitionExports.evaluateTargetServerTransition({
+    currentBaseUrl: "https://pizzatogo-api.herokuapp.com",
+    targetBaseUrl: "http://192.168.1.50:3000/",
+    hasOpenShift: true,
+    targetIdentity: {
+      status: "ok",
+      service: "pizza-pos-api",
+      nodeOriginId: "local-primary",
+      nodeRole: "primary",
+      operationalMode: "recovery",
+      writeEnabled: false,
+      isDraining: false,
+      generation: 1,
+      activeOriginId: "heroku-cloud",
+      timestamp: "2026-12-08T20:00:00.000Z",
+    },
+  });
+  assert.equal(evalRecovery.canOperateCashier, false);
+  assert.equal(evalRecovery.isSameServer, false);
+  assert.ok(
+    evalRecovery.warnings.some((w) => /bloqueado en recuperación/i.test(w)),
+  );
+  assert.ok(evalRecovery.warnings.some((w) => /turno activo/i.test(w)));
+
+  const resetSteps = [];
+  await transitionExports.executeGuidedServerSessionReset({
+    clearAccessToken: () => resetSteps.push("access-token"),
+    clearElectronToken: async () => {
+      resetSteps.push("electron-token");
+    },
+    clearAuthSession: () => resetSteps.push("auth-session"),
+    clearSessionStorage: () => resetSteps.push("session-storage"),
+    resetRealtimeConnection: () => resetSteps.push("realtime-reset"),
+    dispatchWindowEvent: (evt) => resetSteps.push(`event:${evt}`),
+  });
+  assert.deepEqual(resetSteps, [
+    "access-token",
+    "electron-token",
+    "session-storage",
+    "auth-session",
+    "realtime-reset",
+    "event:appfactura:server-changed",
+    "event:appfactura:auth-session-changed",
+  ]);
+
+  // Regla crítica Fase 5.6: ni useBackendHealth ni apiClient cambian jamás de servidor automáticamente ante fallos
+  const healthHookContent = fs.readFileSync(
+    path.join(modulesRoot, "health/hooks/useBackendHealth.ts"),
+    "utf8",
+  );
+  const apiClientContent = fs.readFileSync(
+    path.join(sharedRoot, "api/apiClient.ts"),
+    "utf8",
+  );
+  assert.doesNotMatch(healthHookContent, /saveServer/);
+  assert.doesNotMatch(apiClientContent, /saveServer/);
+});

@@ -1,0 +1,230 @@
+import { apiClient } from "../../../shared/api";
+import { deviceGateway, type PrinterConfig } from "../../devices";
+import type {
+  CutoverVerificationReport,
+  LocalPrinterVerificationItem,
+  PullFromHerokuResult,
+  ReconciliationItem,
+  ReconciliationListResponse,
+  ReconciliationResolutionAction,
+  WriteAuthoritySnapshot,
+} from "../model/contingency.types";
+
+function validateAuthoritySnapshot(raw: unknown): WriteAuthoritySnapshot {
+  if (
+    !raw ||
+    typeof raw !== "object" ||
+    typeof (raw as WriteAuthoritySnapshot).operationalMode !== "string" ||
+    typeof (raw as WriteAuthoritySnapshot).generation !== "number"
+  ) {
+    throw new Error("Respuesta inválida de estado de autoridad del servidor.");
+  }
+  return raw as WriteAuthoritySnapshot;
+}
+
+function validateReconciliationList(raw: unknown): ReconciliationListResponse {
+  if (
+    !raw ||
+    typeof raw !== "object" ||
+    !Array.isArray((raw as ReconciliationListResponse).items)
+  ) {
+    throw new Error("Respuesta inválida de la bandeja de conciliación.");
+  }
+  return raw as ReconciliationListResponse;
+}
+
+function validateCutoverReport(raw: unknown): CutoverVerificationReport {
+  if (
+    !raw ||
+    typeof raw !== "object" ||
+    typeof (raw as CutoverVerificationReport).readyToReopenLocal !==
+      "boolean" ||
+    !Array.isArray((raw as CutoverVerificationReport).blockingReasons)
+  ) {
+    throw new Error("Respuesta inválida de verificación de corte.");
+  }
+  return raw as CutoverVerificationReport;
+}
+
+export const contingencyGateway = {
+  getAuthorityStatus(): Promise<WriteAuthoritySnapshot> {
+    return apiClient("/contingency/status", {
+      trackUserActivity: false,
+      validateResponse: validateAuthoritySnapshot,
+    });
+  },
+
+  pullFromHeroku(maxBatches = 25): Promise<PullFromHerokuResult> {
+    return apiClient("/contingency/pull-from-heroku", {
+      method: "POST",
+      trackUserActivity: true,
+      body: JSON.stringify({ maxBatches }),
+    });
+  },
+
+  listReconciliation(status?: string): Promise<ReconciliationListResponse> {
+    const query = status ? `?status=${encodeURIComponent(status)}` : "";
+    return apiClient(`/contingency/reconciliation${query}`, {
+      trackUserActivity: false,
+      validateResponse: validateReconciliationList,
+    });
+  },
+
+  resolveReconciliation(
+    id: string,
+    action: ReconciliationResolutionAction,
+    notes: string,
+  ): Promise<ReconciliationItem> {
+    return apiClient(
+      `/contingency/reconciliation/${encodeURIComponent(id)}/resolve`,
+      {
+        method: "POST",
+        trackUserActivity: true,
+        body: JSON.stringify({ action, notes }),
+      },
+    );
+  },
+
+  getCutoverVerification(
+    skipRemoteProbe = false,
+  ): Promise<CutoverVerificationReport> {
+    const query = skipRemoteProbe ? "?skipRemoteProbe=true" : "";
+    return apiClient(`/contingency/cutover-verification${query}`, {
+      trackUserActivity: false,
+      validateResponse: validateCutoverReport,
+    });
+  },
+
+  reopenLocal(
+    reason: string,
+    skipRemoteProbe = false,
+  ): Promise<{
+    snapshot: WriteAuthoritySnapshot;
+    verification: CutoverVerificationReport;
+    requeuedLocalEventsCount: number;
+    adjustedCorrelativosCount: number;
+  }> {
+    return apiClient("/contingency/reopen-local", {
+      method: "POST",
+      trackUserActivity: true,
+      body: JSON.stringify({ reason, skipRemoteProbe }),
+    });
+  },
+
+  fenceLocal(reason: string): Promise<{
+    snapshot: WriteAuthoritySnapshot;
+    drainedCleanly: boolean;
+    finalCommittedSequence: number | null;
+    pendingOutboxCount: number;
+  }> {
+    return apiClient("/contingency/fence-local", {
+      method: "POST",
+      trackUserActivity: true,
+      body: JSON.stringify({ reason }),
+    });
+  },
+
+  returnHerokuToQuery(reason: string): Promise<{
+    snapshot: WriteAuthoritySnapshot;
+    drainedCleanly: boolean;
+    finalContingencySequence: number | null;
+  }> {
+    return apiClient("/contingency/return-heroku-to-query", {
+      method: "POST",
+      trackUserActivity: true,
+      body: JSON.stringify({ reason }),
+    });
+  },
+
+  /**
+   * Comprueba las impresoras térmicas locales (LAN IPv4:9100 y USB Windows) directamente
+   * desde el proceso Electron de la terminal, incluso cuando la API activa está en Heroku.
+   */
+  async verifyLocalPrinters(): Promise<LocalPrinterVerificationItem[]> {
+    const printApi = typeof window !== "undefined" ? window.printAPI : undefined;
+    const printers: PrinterConfig[] = await deviceGateway
+      .getPrinters()
+      .catch(() => []);
+    const activePrinters = printers.filter((p) => p.isActive);
+
+    if (!printApi) {
+      return activePrinters.map((printer) => ({
+        printerId: printer.id,
+        name: printer.name,
+        role: printer.role,
+        connectionType: printer.connectionType,
+        targetLabel:
+          printer.connectionType === "network"
+            ? `${printer.ipAddress ?? "sin-ip"}:${printer.port ?? 9100}`
+            : (printer.windowsDeviceName ?? "impresora-sistema"),
+        reachable: false,
+        detail:
+          "La prueba directa LAN/USB requiere ejecutar App-Factura en Electron de escritorio.",
+      }));
+    }
+
+    const systemPrinters = await printApi.getSystemPrinters().catch(() => []);
+    const results: LocalPrinterVerificationItem[] = [];
+
+    for (const printer of activePrinters) {
+      if (printer.connectionType === "network") {
+        const host = printer.ipAddress?.trim() ?? "";
+        const port = printer.port ?? 9100;
+        if (!host) {
+          results.push({
+            printerId: printer.id,
+            name: printer.name,
+            role: printer.role,
+            connectionType: "network",
+            targetLabel: "Sin IP configurada",
+            reachable: false,
+            detail: "Configura una IP privada en Periféricos.",
+          });
+          continue;
+        }
+        const ping = await printApi
+          .testNetworkPrinter({ host, port, timeoutMs: 3000 })
+          .catch((err: unknown) => ({
+            success: false,
+            latencyMs: undefined,
+            error: err instanceof Error ? err.message : "Error de red local",
+          }));
+
+        results.push({
+          printerId: printer.id,
+          name: printer.name,
+          role: printer.role,
+          connectionType: "network",
+          targetLabel: `${host}:${port}`,
+          reachable: ping.success,
+          latencyMs: "latencyMs" in ping ? ping.latencyMs : undefined,
+          detail: ping.success
+            ? `Accesible en LAN (${
+                "latencyMs" in ping && ping.latencyMs !== undefined
+                  ? `${ping.latencyMs} ms`
+                  : "OK"
+              })`
+            : (ping.error ?? "Sin respuesta en la red local"),
+        });
+      } else {
+        const deviceName = printer.windowsDeviceName?.trim() ?? "";
+        const installed = deviceName
+          ? systemPrinters.some((sp) => sp.name === deviceName)
+          : systemPrinters.length > 0;
+        results.push({
+          printerId: printer.id,
+          name: printer.name,
+          role: printer.role,
+          connectionType: "usb",
+          targetLabel: deviceName || "Predeterminada de Windows",
+          reachable: installed,
+          detail: installed
+            ? "Reconocida por Windows en esta terminal"
+            : "No encontrada en las impresoras instaladas de Windows",
+        });
+      }
+    }
+
+    return results;
+  },
+};

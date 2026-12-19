@@ -31,6 +31,8 @@ interface InvoiceDetailsDialogProps {
   timestamp?: Date | string;
   onClose: () => void;
   onConfirm: () => void;
+  onDownloadPdf?: () => void;
+  downloadingPdf?: boolean;
   title?: string;
   confirmText?: string;
   showConfirmButton?: boolean;
@@ -42,6 +44,8 @@ export default function InvoiceDetailsDialog({
   total,
   onClose,
   onConfirm,
+  onDownloadPdf,
+  downloadingPdf = false,
   title = "Detalle de Factura",
   confirmText = "Imprimir",
   showConfirmButton = true,
@@ -148,6 +152,17 @@ export default function InvoiceDetailsDialog({
         >
           Cerrar
         </Button>
+        {onDownloadPdf && (
+          <Button
+            variant="outlined"
+            color="primary"
+            disabled={downloadingPdf}
+            onClick={onDownloadPdf}
+            sx={{ "@media print": { display: "none" } }}
+          >
+            {downloadingPdf ? "Generando PDF..." : "Descargar PDF"}
+          </Button>
+        )}
         {showConfirmButton && (
           <Button
             variant="contained"

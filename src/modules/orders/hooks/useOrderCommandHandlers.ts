@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { MutableRefObject } from "react";
 import type { OrderPreferencesGateway } from "../api/orderPreferencesGateway";
 import type {
+  CurrentOrdersGateway,
   OrderCreationGateway,
   OrderFinalizationGateway,
   OrderItemsGateway,
@@ -20,8 +21,10 @@ import type { OrderStateUpdater } from "./useOrderStore";
 
 interface UseOrderCommandHandlersOptions {
   username: string | null;
+  canReadOrders?: boolean;
   ordersRef: MutableRefObject<Order[]>;
   updateOrders(updater: OrderStateUpdater): void;
+  currentOrdersGateway?: CurrentOrdersGateway;
   creationGateway: OrderCreationGateway;
   statusGateway: OrderStatusGateway;
   itemsGateway: OrderItemsGateway;
@@ -33,8 +36,10 @@ interface UseOrderCommandHandlersOptions {
 
 export function useOrderCommandHandlers({
   username,
+  canReadOrders = true,
   ordersRef,
   updateOrders,
+  currentOrdersGateway,
   creationGateway,
   statusGateway,
   itemsGateway,
@@ -45,9 +50,11 @@ export function useOrderCommandHandlers({
 }: UseOrderCommandHandlersOptions): OrderCommands {
   const collection = useOrderCollectionCommands({
     username,
+    canReadOrders,
     ordersRef,
     updateOrders,
     gateway: creationGateway,
+    currentOrdersGateway,
     preferencesGateway,
   });
   const status = useOrderStatusCommands({
@@ -76,6 +83,7 @@ export function useOrderCommandHandlers({
   });
   const {
     addOrder,
+    refreshOrders,
     removeOrder,
     clearHistory,
   } = collection;
@@ -91,6 +99,7 @@ export function useOrderCommandHandlers({
   return useMemo(
     () => ({
       addOrder,
+      refreshOrders,
       updateOrderStatus,
       removeOrder,
       clearHistory,
@@ -112,6 +121,7 @@ export function useOrderCommandHandlers({
       markAsSentToKitchen,
       markAsSentToKitchenByTable,
       moveOrder,
+      refreshOrders,
       removeOrder,
       unirMesas,
       updateOrderItems,

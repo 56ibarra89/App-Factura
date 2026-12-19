@@ -3,6 +3,7 @@ import { getBusinessDateString } from "../../../shared/format";
 import type { DeliveryDriver, DeliveryStat } from "../model/delivery.types";
 import {
   mapBackendOrderToFrontend,
+  runWithPersistentPaymentAttempt,
   type Order,
   type OrderPaymentDetail,
 } from "../../orders";
@@ -92,14 +93,24 @@ export const deliveryGateway: DeliveryGateway & { listDeliveries(): Promise<Orde
       ];
     }
 
-    await apiClient(`/orders/${orderId}/finalize`, {
-      method: "PATCH",
-      body: JSON.stringify({
-        expectedUpdatedAt: expectedUpdatedAt?.toISOString(),
-        status: "paid",
+    await runWithPersistentPaymentAttempt(
+      {
+        operation: "FINALIZE",
+        targetOrderId: orderId,
         payments,
-        certificateSerials,
-      }),
-    });
+      },
+      async (paymentAttemptId) => {
+        await apiClient(`/orders/${orderId}/finalize`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            paymentAttemptId,
+            expectedUpdatedAt: expectedUpdatedAt?.toISOString(),
+            status: "paid",
+            payments,
+            certificateSerials,
+          }),
+        });
+      },
+    );
   },
 };

@@ -4,6 +4,7 @@ import {
   Typography,
   Snackbar,
   Alert,
+  Stack,
 } from "@mui/material";
 import { BackButton } from "../../../shared/ui";
 import { useBackups } from "../hooks/useBackups";
@@ -17,6 +18,7 @@ const BackupsPage: React.FC = () => {
   const {
     backups,
     config,
+    status,
     loading,
     generating,
     savingConfig,
@@ -57,10 +59,33 @@ const BackupsPage: React.FC = () => {
         </Box>
       </Box>
 
+      {status && (status.repeatedFailureAlert || status.lowDiskAlert || status.singleDiskRisk) && (
+        <Stack spacing={1.5} sx={{ mb: 3 }}>
+          {status.repeatedFailureAlert && (
+            <Alert severity="error" sx={{ borderRadius: 2 }}>
+              <strong>Alerta de respaldos fallidos ({status.consecutiveFailures} seguidos):</strong>{" "}
+              {status.lastError || "Revisa la conectividad con PostgreSQL y los permisos del directorio de almacenamiento."}
+            </Alert>
+          )}
+          {status.lowDiskAlert && (
+            <Alert severity="warning" sx={{ borderRadius: 2 }}>
+              <strong>Espacio libre bajo en el disco de respaldos:</strong>{" "}
+              Quedan {status.availableDiskMb} MB disponibles frente al mínimo recomendado de {status.minFreeDiskMb} MB.
+            </Alert>
+          )}
+          {status.singleDiskRisk && (
+            <Alert severity="info" sx={{ borderRadius: 2 }}>
+              Las copias se guardan actualmente en el disco local primario. Cuando conectes un segundo disco físico o unidad externa, configura <code>BACKUP_EXTERNAL_DIR</code> en el servidor para replicar cada respaldo en un destino independiente.
+            </Alert>
+          )}
+        </Stack>
+      )}
+
       {/* Barra de Estadísticas y Acciones Rápidas */}
       <BackupStatsHeader
         backups={backups}
         config={config}
+        status={status}
         generating={generating}
         onGenerate={handleGenerateBackup}
         onFileSelectForRestore={handleOpenRestoreFile}

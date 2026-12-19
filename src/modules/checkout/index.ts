@@ -15,6 +15,15 @@ export {
   buildSupplementalCartItems,
   extractCertificateSerials,
 } from "./model/checkoutDomain";
+export {
+  getTableConflictActionLabel,
+  isConflictHttpError,
+  resolveTableOrderConflict,
+} from "./model/tableOrderConflict";
+export type {
+  TableOrderConflictKind,
+  TableOrderConflictState,
+} from "./model/tableOrderConflict";
 export type {
   CheckoutFormValues,
   PackagingItem,

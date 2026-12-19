@@ -43,6 +43,11 @@ const ConsultarFacturas = lazy(
 const Reportes = lazy(
   () => import("../../modules/reports/pages/SalesReportsPage"),
 );
+const ConsultaDueno = lazy(() =>
+  import("../../modules/owner-portal").then((module) => ({
+    default: module.OwnerPortalPage,
+  })),
+);
 const Administracion = lazy(() => import("../pages/AdminDashboardPage"));
 const CerrarCajaPage = lazy(
   () => import("../../modules/cash-register/pages/CloseCashRegisterPage"),
@@ -114,6 +119,11 @@ const AdminModificadoresCocina = lazy(
 );
 const RolesPermissionsPage = lazy(
   () => import("../../modules/access-control/pages/RolesPermissionsPage"),
+);
+const AdminContingencia = lazy(() =>
+  import("../../modules/contingency").then((module) => ({
+    default: module.ContingencyManagementPage,
+  })),
 );
 
 const RouteFallback = () => (
@@ -352,6 +362,16 @@ const AppRoutes = () => (
           }
         />
         <Route
+          path="/consulta-dueno"
+          element={
+            <PrivateRoute
+              element={<ConsultaDueno />}
+              allowedRoles={["admin"]}
+              requiredPermissions={[PERMISSIONS.OWNER_READ]}
+            />
+          }
+        />
+        <Route
           path="/perfil"
           element={<PrivateRoute element={<MiCuenta />} allowMotorizado />}
         />
@@ -440,6 +460,10 @@ const AppRoutes = () => (
         <Route
           path="/admin/respaldos"
           element={<AdminRoute element={<AdminRespaldos />} requiredPermissions={[PERMISSIONS.BACKUPS_MANAGE]} />}
+        />
+        <Route
+          path="/admin/contingencia"
+          element={<AdminRoute element={<AdminContingencia />} requiredPermissions={[PERMISSIONS.SETTINGS_MANAGE]} />}
         />
         <Route
           path="/admin/clientes"

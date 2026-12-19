@@ -20,6 +20,7 @@ import ReportProblemIcon from "@mui/icons-material/ReportProblem";
 import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
 import TuneIcon from "@mui/icons-material/Tune";
 import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
+import CloudSyncIcon from "@mui/icons-material/CloudSync";
 import {
   PERMISSIONS,
   type PermissionCode,
@@ -265,5 +266,15 @@ export const adminModules: AdminModuleItem[] = [
     icon: <SaveIcon fontSize="large" />,
     path: "/admin/respaldos",
     permission: PERMISSIONS.BACKUPS_MANAGE,
+  },
+  {
+    id: "contingencia",
+    category: "Hardware y Sistema",
+    title: "Contingencia y Conciliación",
+    description:
+      "Verifica el servidor activo, sincroniza datos de Heroku en modo recuperación, concilia diferencias y ejecuta el corte coordinado.",
+    icon: <CloudSyncIcon fontSize="large" />,
+    path: "/admin/contingencia",
+    permission: PERMISSIONS.SETTINGS_MANAGE,
   },
 ];

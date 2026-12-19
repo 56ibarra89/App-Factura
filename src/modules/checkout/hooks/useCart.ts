@@ -44,8 +44,13 @@ function useCart(activeOrder?: Order | null) {
     closeComboDialog,
   } = useProductSelection(handleConfirmProduct);
 
-  const { confirmFactura, saveTableOrder, finalizeTableOrder, sendToKitchen } =
-    useCheckout(cart, promotion, promotionChanged, activeOrder);
+  const {
+    confirmFactura,
+    saveTableOrder,
+    finalizeTableOrder,
+    sendToKitchen,
+    syncOrderSnapshot,
+  } = useCheckout(cart, promotion, promotionChanged, activeOrder);
 
   return {
     cart,
@@ -76,6 +81,7 @@ function useCart(activeOrder?: Order | null) {
     handleFinalizeTableOrder: finalizeTableOrder,
     handleSetCart: setCart,
     handleSendToKitchen: sendToKitchen,
+    handleSyncOrderSnapshot: syncOrderSnapshot,
     handleApplyPromotion: applyPromotion,
     handleRemovePromotion: removePromotion,
   };

@@ -30,6 +30,8 @@ import {
   type AvailableWaiter,
 } from "../api/waiterAssignmentsGateway";
 import {
+  orderSelectors,
+  useOrderCommands,
   type Order,
   type OrderItem,
 } from "../../orders";
@@ -41,7 +43,9 @@ export default function TablesPage() {
   const fullName = [firstName, lastName].filter(Boolean).join(" ").trim();
   const canManageOrders = hasPermission(PERMISSIONS.ORDERS_MANAGE);
   const canOperateTables = hasPermission(PERMISSIONS.TABLES_OPERATE);
+  const canReadOrders = hasPermission(PERMISSIONS.ORDERS_READ);
   const { taxes, isExonerated } = useTaxConfig();
+  const { refreshOrders } = useOrderCommands();
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -130,6 +134,20 @@ export default function TablesPage() {
     if (!logic.selectedMesaId || !logic.activeOrder) return;
     checkout.openCheckoutPreview(logic.activeOrder);
   }, [logic.selectedMesaId, logic.activeOrder, checkout]);
+
+  const handleReloadCheckoutConflict = useCallback(async () => {
+    const refreshed = refreshOrders ? await refreshOrders() : undefined;
+    checkout.closeCheckoutPreview();
+    if (logic.selectedMesaId && refreshed) {
+      const latest = orderSelectors.getActiveOrderByTable(
+        refreshed,
+        logic.selectedMesaId,
+      );
+      if (latest) {
+        checkout.openCheckoutPreview(latest);
+      }
+    }
+  }, [checkout, logic.selectedMesaId, refreshOrders]);
 
   const handleOpenDividirCuenta = useCallback(() => {
     if (!logic.activeOrder) return;
@@ -419,6 +437,8 @@ export default function TablesPage() {
           onRemovePromotion={() => checkout.setCheckoutPromotion(null)}
           onClose={checkout.closeCheckoutPreview}
           onConfirm={checkout.handleFinalConfirm}
+          onReloadConflict={canReadOrders ? handleReloadCheckoutConflict : undefined}
+          reloadConflictLabel="Recargar cuenta actualizada"
           title={`Cerrar Cuenta Mesa ${logic.selectedMesaId}`}
           confirmText="Finalizar y Cobrar"
           isTableMode={false}

@@ -30,6 +30,17 @@ export function useCheckout(
     expectedUpdatedAt?: string;
   } | null>(null);
 
+  const syncOrderSnapshot = useCallback((order?: Order | null) => {
+    if (!order) {
+      snapshotOrderVersionRef.current = null;
+      return;
+    }
+    snapshotOrderVersionRef.current = {
+      orderId: order.id,
+      expectedUpdatedAt: order.updatedAt?.toISOString(),
+    };
+  }, []);
+
   useEffect(() => {
     if (!activeOrder) {
       snapshotOrderVersionRef.current = null;
@@ -249,5 +260,6 @@ export function useCheckout(
     saveTableOrder,
     finalizeTableOrder,
     sendToKitchen: markAsSentToKitchen,
+    syncOrderSnapshot,
   };
 }

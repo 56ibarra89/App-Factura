@@ -18,12 +18,14 @@ import {
   MAX_BACKUP_UPLOAD_MB,
   type BackupItem,
   type BackupConfig,
+  type BackupStatus,
 } from "../api/backupGateway";
 import { formatBusinessDateTime } from "../../../shared/format";
 
 interface BackupStatsHeaderProps {
   backups: BackupItem[];
   config: BackupConfig;
+  status?: BackupStatus | null;
   generating: boolean;
   onGenerate: () => void;
   onFileSelectForRestore: (file: File) => void;
@@ -32,6 +34,7 @@ interface BackupStatsHeaderProps {
 export const BackupStatsHeader: React.FC<BackupStatsHeaderProps> = ({
   backups,
   config,
+  status,
   generating,
   onGenerate,
   onFileSelectForRestore,
@@ -41,6 +44,12 @@ export const BackupStatsHeader: React.FC<BackupStatsHeaderProps> = ({
   const totalBytes = backups.reduce((acc, b) => acc + (b.sizeBytes || 0), 0);
   const totalMb = (totalBytes / (1024 * 1024)).toFixed(2);
   const latestBackup = backups.length > 0 ? backups[0] : null;
+  const freeDiskLabel =
+    status?.availableDiskMb !== null && status?.availableDiskMb !== undefined
+      ? status.availableDiskMb >= 1024
+        ? `${(status.availableDiskMb / 1024).toFixed(2)} GB libres`
+        : `${status.availableDiskMb.toFixed(0)} MB libres`
+      : null;
 
   const formatLatestDate = (dateStr?: string) => {
     if (!dateStr) return "Sin copias aún";
@@ -255,6 +264,15 @@ export const BackupStatsHeader: React.FC<BackupStatsHeaderProps> = ({
               <Typography variant="h6" fontWeight={800}>
                 {totalMb} MB
               </Typography>
+              {freeDiskLabel && (
+                <Typography
+                  variant="caption"
+                  color={status?.lowDiskAlert ? "warning.main" : "text.secondary"}
+                  fontWeight={600}
+                >
+                  {freeDiskLabel}
+                </Typography>
+              )}
             </Box>
           </CardContent>
         </Card>

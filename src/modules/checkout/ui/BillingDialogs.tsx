@@ -1,4 +1,13 @@
-import { Alert, Button, Snackbar } from "@mui/material";
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Snackbar,
+  Typography,
+} from "@mui/material";
 import { ConfirmDialog } from "../../../shared/ui";
 import ExtrasDialog from "./ExtrasDialog";
 import FacturaPreviewDialog from "./FacturaPreviewDialog";
@@ -6,6 +15,10 @@ import SelectSizeDialog from "./SelectSizeDialog";
 import { ComboSelectionDialog } from "./ComboSelectionDialog";
 import type { OrderItem, OrderItemInput } from "../../orders";
 import type { CheckoutFormValues } from "../model/checkout.types";
+import {
+  getTableConflictActionLabel,
+  type TableOrderConflictState,
+} from "../model/tableOrderConflict";
 import type { Customer } from "../../customers";
 import type {
   Product,
@@ -72,6 +85,8 @@ interface InvoiceDialog {
   cashierName?: string;
   close(): void;
   confirm(form: CheckoutFormValues): void | Promise<void>;
+  onReloadConflict?: () => void | Promise<void>;
+  reloadConflictLabel?: string;
   applyPromotion(promotion: AppliedPromotion): void;
   removePromotion(): void;
 }
@@ -98,11 +113,21 @@ interface CertificateDialog {
   ): void;
 }
 
+interface TableConflictDialogProps {
+  state: TableOrderConflictState | null;
+  canOpenExistingOrder: boolean;
+  reloading?: boolean;
+  onReload(): void | Promise<void>;
+  onBackToTables(): void;
+  onDismiss(): void;
+}
+
 interface BillingDialogsProps {
   products: ProductDialogs;
   invoice: InvoiceDialog;
   kitchen: KitchenDialogs;
   certificate: CertificateDialog;
+  tableConflict?: TableConflictDialogProps;
 }
 
 const getInvoiceTitle = ({
@@ -133,6 +158,7 @@ export default function BillingDialogs({
   invoice,
   kitchen,
   certificate,
+  tableConflict,
 }: BillingDialogsProps) {
   return (
     <>
@@ -179,6 +205,8 @@ export default function BillingDialogs({
         onRemovePromotion={invoice.removePromotion}
         onClose={invoice.close}
         onConfirm={invoice.confirm}
+        onReloadConflict={invoice.onReloadConflict}
+        reloadConflictLabel={invoice.reloadConflictLabel}
         title={getInvoiceTitle(invoice)}
         confirmText={getConfirmText(invoice)}
         isTableMode={!!invoice.tableId && !invoice.isCheckoutMode}
@@ -202,6 +230,56 @@ export default function BillingDialogs({
         invoiceNumber={invoice.invoiceNumber}
         cashierName={invoice.cashierName}
       />
+
+      {tableConflict?.state && (
+        <Dialog
+          open
+          onClose={tableConflict.reloading ? undefined : tableConflict.onDismiss}
+          maxWidth="xs"
+          fullWidth
+          disableRestoreFocus
+          disableEnforceFocus
+        >
+          <DialogTitle>
+            {tableConflict.state.kind === "table-occupied"
+              ? "Mesa abierta en otra terminal"
+              : "Cuenta actualizada en otra terminal"}
+          </DialogTitle>
+          <DialogContent>
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              {tableConflict.state.message}
+            </Alert>
+            <Typography variant="body2" color="text.secondary">
+              {tableConflict.state.kind === "table-occupied"
+                ? "Solo se permite una cuenta activa por mesa. Puedes abrir la cuenta confirmada con tus permisos o volver al plano de mesas."
+                : "Para evitar sobrescribir cambios confirmados en el servidor, recarga la cuenta antes de editar, enviar a cocina o cobrar."}
+            </Typography>
+          </DialogContent>
+          <DialogActions>
+            <Button
+              onClick={tableConflict.onBackToTables}
+              disabled={Boolean(tableConflict.reloading)}
+              color="inherit"
+            >
+              Volver a Mesas
+            </Button>
+            {tableConflict.canOpenExistingOrder && (
+              <Button
+                variant="contained"
+                color="primary"
+                disabled={Boolean(tableConflict.reloading)}
+                onClick={() => {
+                  void tableConflict.onReload();
+                }}
+              >
+                {tableConflict.reloading
+                  ? "Recargando..."
+                  : getTableConflictActionLabel(tableConflict.state.kind)}
+              </Button>
+            )}
+          </DialogActions>
+        </Dialog>
+      )}
 
       <Snackbar
         open={kitchen.successOpen}

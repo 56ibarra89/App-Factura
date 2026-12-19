@@ -1,15 +1,24 @@
 import Box from "@mui/material/Box";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import BillingDialogs from "../ui/BillingDialogs";
 import Cart from "../ui/Cart";
 import { CategoryTabs, ProductGrid, useCatalog } from "../../catalog";
-import { useAuth } from "../../auth";
-import { useOrderCommands, useOrderQueries } from "../../orders";
+import { PERMISSIONS, useAuth } from "../../auth";
+import {
+  orderSelectors,
+  useOrderCommands,
+  useOrderQueries,
+} from "../../orders";
 import { useBillingFlow } from "../hooks/useBillingFlow";
 import { useCertificateRedemption } from "../../promotions";
 import { useExclusiveAction } from "../hooks/useExclusiveAction";
 import { useKitchenDispatch } from "../hooks/useKitchenDispatch";
+import {
+  getTableConflictActionLabel,
+  resolveTableOrderConflict,
+  type TableOrderConflictState,
+} from "../model/tableOrderConflict";
 import useCart from "../hooks/useCart";
 import type { Customer } from "../../customers";
 import type { DeliveryZone } from "../../delivery";
@@ -28,13 +37,18 @@ interface BillingLocationState {
 
 const CheckoutPage = () => {
   const { categories } = useCatalog();
-  const { username, role } = useAuth();
+  const { username, role, hasPermission } = useAuth();
+  const canOpenExistingOrder = hasPermission(PERMISSIONS.ORDERS_READ);
+  const navigate = useNavigate();
   const location = useLocation();
   const state = location.state as BillingLocationState | null;
 
   const [selectedTab, setSelectedTab] = useState(0);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [certificateOpen, setCertificateOpen] = useState(false);
+  const [tableConflict, setTableConflict] =
+    useState<TableOrderConflictState | null>(null);
+  const [reloadingConflict, setReloadingConflict] = useState(false);
   const [deliveryCustomer, setDeliveryCustomer] = useState<Customer | null>(
     state?.deliveryCustomer || null,
   );
@@ -49,8 +63,21 @@ const CheckoutPage = () => {
   const tableId = searchParams.get("tableId");
   const isCheckoutMode = searchParams.get("checkout") === "true";
   const { getOrderByTable } = useOrderQueries();
-  const { markAsSentToKitchenByTable } = useOrderCommands();
-  const activeOrder = tableId ? getOrderByTable(tableId) : null;
+  const { markAsSentToKitchenByTable, refreshOrders } = useOrderCommands();
+  const storeTableOrder = tableId ? getOrderByTable(tableId) : null;
+
+  const [hydratedOrderId, setHydratedOrderId] = useState<string | null>(
+    () => storeTableOrder?.id ?? null,
+  );
+  const hydratedOrderIdRef = useRef<string | null>(hydratedOrderId);
+
+  const activeOrder = useMemo(() => {
+    if (!tableId || !storeTableOrder) return null;
+    if (hydratedOrderId === storeTableOrder.id) {
+      return storeTableOrder;
+    }
+    return null;
+  }, [hydratedOrderId, storeTableOrder, tableId]);
 
   const {
     cart,
@@ -78,25 +105,52 @@ const CheckoutPage = () => {
     handleSaveTableOrder,
     handleFinalizeTableOrder,
     handleSendToKitchen,
+    handleSyncOrderSnapshot,
     handleSetCart,
     handleClearCart,
     handleApplyPromotion,
     handleRemovePromotion,
   } = useCart(activeOrder);
 
-  const hydratedOrderIdRef = useRef<string | null>(null);
-
   useEffect(() => {
     if (!tableId) {
       hydratedOrderIdRef.current = null;
+      setHydratedOrderId(null);
+      setTableConflict(null);
       return;
     }
-    if (!activeOrder) return;
-    if (hydratedOrderIdRef.current === activeOrder.id) return;
+    if (!storeTableOrder) {
+      if (hydratedOrderIdRef.current !== null) {
+        hydratedOrderIdRef.current = null;
+        setHydratedOrderId(null);
+      }
+      return;
+    }
+    if (hydratedOrderIdRef.current === storeTableOrder.id) return;
 
-    hydratedOrderIdRef.current = activeOrder.id;
-    handleSetCart(activeOrder.items);
-  }, [activeOrder, handleSetCart, tableId]);
+    if (hydratedOrderIdRef.current === null && cart.length > 0) {
+      setTableConflict((current) =>
+        current ?? {
+          kind: "table-occupied",
+          tableId,
+          message:
+            "Otra terminal acaba de abrir una cuenta activa para esta mesa.",
+        },
+      );
+      return;
+    }
+
+    hydratedOrderIdRef.current = storeTableOrder.id;
+    setHydratedOrderId(storeTableOrder.id);
+    handleSyncOrderSnapshot(storeTableOrder);
+    handleSetCart(storeTableOrder.items);
+  }, [
+    cart.length,
+    handleSetCart,
+    handleSyncOrderSnapshot,
+    storeTableOrder,
+    tableId,
+  ]);
 
   const closePreview = useCallback(() => {
     setPreviewOpen(false);
@@ -107,6 +161,57 @@ const CheckoutPage = () => {
     setDeliveryPhone("");
     setDeliveryAddress("");
   }, []);
+
+  const handleReloadExistingTableOrder = useCallback(async () => {
+    if (!tableId) return;
+    setReloadingConflict(true);
+    try {
+      const refreshedList = refreshOrders ? await refreshOrders() : undefined;
+      const latestOrder = refreshedList
+        ? orderSelectors.getActiveOrderByTable(refreshedList, tableId)
+        : getOrderByTable(tableId);
+
+      setTableConflict(null);
+      setPreviewOpen(false);
+
+      if (latestOrder) {
+        hydratedOrderIdRef.current = latestOrder.id;
+        setHydratedOrderId(latestOrder.id);
+        handleSyncOrderSnapshot(latestOrder);
+        handleSetCart(latestOrder.items);
+        return;
+      }
+
+      hydratedOrderIdRef.current = null;
+      setHydratedOrderId(null);
+      handleSyncOrderSnapshot(null);
+      handleClearCart();
+      navigate("/mesas");
+    } finally {
+      setReloadingConflict(false);
+    }
+  }, [
+    getOrderByTable,
+    handleClearCart,
+    handleSetCart,
+    handleSyncOrderSnapshot,
+    navigate,
+    refreshOrders,
+    tableId,
+  ]);
+
+  const handleDispatchConflict = useCallback(
+    (error: unknown) => {
+      const resolved = resolveTableOrderConflict(error, {
+        tableId,
+        hasBoundOrder: Boolean(activeOrder),
+      });
+      if (!resolved) return false;
+      setTableConflict(resolved);
+      return true;
+    },
+    [activeOrder, tableId],
+  );
 
   const { runExclusive } = useExclusiveAction();
   const billing = useBillingFlow({
@@ -138,6 +243,7 @@ const CheckoutPage = () => {
     markAsSentToKitchenByTable,
     setCart: handleSetCart,
     runExclusive,
+    onConflict: handleDispatchConflict,
   });
   const applyCertificate = useCertificateRedemption({
     categories,
@@ -156,6 +262,9 @@ const CheckoutPage = () => {
   );
   const visibleTab = selectedTab < categoriesByRevenue.length ? selectedTab : 0;
   const currentProducts = categoriesByRevenue[visibleTab]?.items || [];
+  const previewConflictActionLabel = getTableConflictActionLabel(
+    activeOrder ? "version-outdated" : "table-occupied",
+  );
 
   return (
     <Box display="flex" height="100vh" overflow="hidden">
@@ -224,6 +333,11 @@ const CheckoutPage = () => {
           cashierName: activeOrder?.cashierName,
           close: closePreview,
           confirm: billing.handleFinalConfirm,
+          onReloadConflict:
+            tableId && canOpenExistingOrder
+              ? handleReloadExistingTableOrder
+              : undefined,
+          reloadConflictLabel: previewConflictActionLabel,
           applyPromotion: handleApplyPromotion,
           removePromotion: handleRemovePromotion,
         }}
@@ -243,6 +357,17 @@ const CheckoutPage = () => {
           open: certificateOpen,
           close: () => setCertificateOpen(false),
           apply: applyCertificate,
+        }}
+        tableConflict={{
+          state: tableConflict,
+          canOpenExistingOrder,
+          reloading: reloadingConflict,
+          onReload: handleReloadExistingTableOrder,
+          onBackToTables: () => {
+            setTableConflict(null);
+            navigate("/mesas");
+          },
+          onDismiss: () => setTableConflict(null),
         }}
       />
     </Box>

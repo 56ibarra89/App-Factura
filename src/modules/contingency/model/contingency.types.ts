@@ -1,0 +1,154 @@
+import type {
+  ServerAllowedOperations,
+  ServerIdentityInfo,
+  ServerOperationalMode,
+} from "../../../shared/api";
+
+export interface WriteAuthoritySnapshot {
+  nodeOriginId: string;
+  nodeRole: string;
+  operationalMode: ServerOperationalMode;
+  writeEnabled: boolean;
+  isDraining: boolean;
+  inFlightWrites: number;
+  activeOriginId: string | null;
+  generation: number;
+  priorOriginId: string | null;
+  priorGeneration: number | null;
+  priorContiguousSequence: number | null;
+  isolationConfirmed: boolean;
+  isolationMethod: string | null;
+  authorizedBy: string | null;
+  authorizedAt: string | null;
+  incidentNotes: string | null;
+  contingencyFeatureEnabled: boolean;
+  allowedOperations: ServerAllowedOperations;
+  contingencyCorrelativoId: string | null;
+  uncertainTableIds: string[];
+  uncertainShiftIds: string[];
+  fenceToken: string | null;
+  fencedAt: string | null;
+  diskFenceActive: boolean;
+}
+
+export type ReconciliationResolutionAction =
+  | "KEEP_CLOUD"
+  | "REQUEUE_LOCAL"
+  | "MANUAL_ADJUSTMENT";
+
+export interface ReconciliationItem {
+  id: string;
+  outboxEventId: string | null;
+  originId: string;
+  generation: number;
+  sequenceNumber: number;
+  entityType: string;
+  entityId: string;
+  operation: string;
+  conflictCode: string;
+  severity: string;
+  status: string;
+  businessDate: string;
+  tableIds: string[];
+  shiftId: string | null;
+  invoiceNumber: string | null;
+  paymentReferences: string[];
+  summary: string;
+  localPayload: Record<string, unknown>;
+  cloudSnapshot: Record<string, unknown> | null;
+  resolutionAction: string | null;
+  resolutionNotes: string | null;
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReconciliationListResponse {
+  pendingReviewCount: number;
+  resolvedCount: number;
+  totalCount: number;
+  items: ReconciliationItem[];
+}
+
+export interface CutoverCurrencySummary {
+  currency: string;
+  originalAmount: number;
+  baseAmountNio: number;
+  transactionCount: number;
+}
+
+export interface CutoverVerificationReport {
+  businessDate: string;
+  localOperationalMode: string;
+  localGeneration: number;
+  pendingReconciliationCount: number;
+  duplicateActiveTables: Array<{ tableId: string; orderIds: string[] }>;
+  duplicateInvoiceNumbers: Array<{ invoiceNumber: string; orderIds: string[] }>;
+  correlativoWatermarkAdjustments: Array<{
+    correlativoId: string;
+    prefix: string;
+    storedCurrentNumber: number;
+    requiredNextNumber: number;
+  }>;
+  commercialSummary: {
+    openOrdersCount: number;
+    occupiedTablesCount: number;
+    openShiftsCount: number;
+    todayPaidOrdersCount: number;
+    todayCancelledOrdersCount: number;
+    todayTotalBilledNio: number;
+    todayPaymentsByCurrency: CutoverCurrencySummary[];
+  };
+  remoteVerification: {
+    checked: boolean;
+    reachable: boolean;
+    remoteOriginId: string | null;
+    remoteOperationalMode: string | null;
+    remoteWriteEnabled: boolean | null;
+    remoteGeneration: number | null;
+    remoteHighestSequence: number | null;
+    localAppliedRemoteSequence: number;
+    allContingencyEventsApplied: boolean;
+    error: string | null;
+  };
+  readyToReopenLocal: boolean;
+  blockingReasons: string[];
+  suggestedNextLocalGeneration: number;
+  verifiedAt: string;
+}
+
+export interface PullFromHerokuResult {
+  batchesPulled: number;
+  eventsApplied: number;
+  eventsAlreadyConfirmed: number;
+  eventsSuperseded: number;
+  quarantinedLocalEventsCount: number;
+  pendingReconciliationCount: number;
+  remoteOriginId: string;
+  remoteOperationalMode: string;
+  remoteWriteEnabled: boolean;
+  remoteHighestSequence: number;
+  localAppliedRemoteSequence: number;
+}
+
+export interface LocalPrinterVerificationItem {
+  printerId: string;
+  name: string;
+  role: string;
+  connectionType: "usb" | "network";
+  targetLabel: string;
+  reachable: boolean;
+  latencyMs?: number;
+  detail: string;
+}
+
+export interface TargetServerEvaluation {
+  normalizedTargetUrl: string;
+  isSameServer: boolean;
+  requiresSessionReset: boolean;
+  canOperateCashier: boolean;
+  recommendedUseLabel: string;
+  warnings: string[];
+  targetIdentity: ServerIdentityInfo | null;
+}

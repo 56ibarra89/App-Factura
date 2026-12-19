@@ -80,6 +80,17 @@ interface Window {
   };
 }
 
+interface ProbedServerIdentityInfo {
+  service: string;
+  nodeOriginId: string;
+  nodeRole: string;
+  operationalMode: string;
+  writeEnabled: boolean;
+  generation: number;
+  activeOriginId: string | null;
+  timestamp: string;
+}
+
 type ServerSetupResult =
-  | { success: true; apiBaseUrl: string }
+  | { success: true; apiBaseUrl: string; serverInfo?: ProbedServerIdentityInfo }
   | { success: false; error: string };

@@ -2,6 +2,51 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { validateSetupApiBaseUrl } from "./ipcSecurity";
 
+export interface ProbedServerIdentity {
+  service: string;
+  nodeOriginId: string;
+  nodeRole: string;
+  operationalMode: string;
+  writeEnabled: boolean;
+  generation: number;
+  activeOriginId: string | null;
+  timestamp: string;
+}
+
+async function fetchServerIdentityOptional(
+  apiBaseUrl: string,
+): Promise<ProbedServerIdentity | undefined> {
+  try {
+    const res = await fetch(`${apiBaseUrl}/health/server-info`, {
+      redirect: "error",
+      signal: AbortSignal.timeout(3500),
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return undefined;
+    const raw = (await res.json()) as Record<string, unknown>;
+    if (!raw || typeof raw !== "object" || typeof raw.operationalMode !== "string") {
+      return undefined;
+    }
+    return {
+      service: typeof raw.service === "string" ? raw.service : "pizza-pos-api",
+      nodeOriginId:
+        typeof raw.nodeOriginId === "string" ? raw.nodeOriginId : "unknown",
+      nodeRole: typeof raw.nodeRole === "string" ? raw.nodeRole : "primary",
+      operationalMode: raw.operationalMode,
+      writeEnabled: raw.writeEnabled === true,
+      generation: typeof raw.generation === "number" ? raw.generation : 1,
+      activeOriginId:
+        typeof raw.activeOriginId === "string" ? raw.activeOriginId : null,
+      timestamp:
+        typeof raw.timestamp === "string"
+          ? raw.timestamp
+          : new Date().toISOString(),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 export async function testServerConnection(value: unknown) {
   const apiBaseUrl = validateSetupApiBaseUrl(value);
   if (!apiBaseUrl) {
@@ -20,7 +65,12 @@ export async function testServerConnection(value: unknown) {
 
     const body = await response.json();
     if (body?.status === "ok" && body?.database === "up") {
-      return { success: true, apiBaseUrl } as const;
+      const serverInfo = await fetchServerIdentityOptional(apiBaseUrl);
+      return {
+        success: true,
+        apiBaseUrl,
+        ...(serverInfo ? { serverInfo } : {}),
+      } as const;
     }
   } catch {
     return { success: false, error: "No se pudo comprobar la conexión. Revisa la dirección y la red." } as const;

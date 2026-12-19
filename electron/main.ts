@@ -165,20 +165,21 @@ app.whenReady().then(() => {
   )
 
   ipcMain.handle('config:test-server', (event, address: unknown) => {
-    if (!isTrustedIpcSender(event) || encryptedToken || managedApiUrl) return deniedIpcResult
+    if (!isTrustedIpcSender(event) || managedApiUrl) return deniedIpcResult
     return testServerConnection(address)
   })
 
   ipcMain.handle('config:save-server', async (event, address: unknown) => {
-    if (!isTrustedIpcSender(event) || encryptedToken || managedApiUrl) return deniedIpcResult
+    if (!isTrustedIpcSender(event) || managedApiUrl) return deniedIpcResult
     const connection = await testServerConnection(address)
     if (!connection.success) return connection
-    if (!isTrustedIpcSender(event) || encryptedToken) return deniedIpcResult
+    if (!isTrustedIpcSender(event) || managedApiUrl) return deniedIpcResult
 
     try {
       writeServerConfig(configFilePath, connection.apiBaseUrl)
       runtimeApiBaseUrl = connection.apiBaseUrl
       apiOrigin = configuredApiOrigin(runtimeApiBaseUrl)
+      encryptedToken = null
       return connection
     } catch (error) {
       console.error('[Main] No se pudo guardar la configuración del servidor:', error)

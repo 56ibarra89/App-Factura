@@ -9,6 +9,7 @@ import {
 import { apiClient } from "../../../shared/api";
 import type { KitchenModifierSelection } from "../../settings";
 import type { SplitCheckoutOrderCommand } from "../model/order-command.types";
+import { runWithPersistentPaymentAttempt } from "../model/paymentAttemptTracker";
 
 interface BackendExtra {
   name: string;
@@ -103,6 +104,9 @@ export interface BackendOrder {
   invoice?: { invoiceNumber: string };
   invoiceNumber?: string;
   certificateSerials?: string[] | null;
+  cancelReason?: string | null;
+  cancellationReasonLabel?: string | null;
+  cancelledAt?: string | Date | null;
 }
 
 export function mapBackendOrderToFrontend(backendOrder: BackendOrder): Order {
@@ -267,6 +271,11 @@ export function mapBackendOrderToFrontend(backendOrder: BackendOrder): Order {
       backendOrder.invoice?.invoiceNumber ||
       backendOrder.invoiceNumber ||
       undefined,
+    cancelReason: backendOrder.cancelReason || undefined,
+    cancellationReasonLabel: backendOrder.cancellationReasonLabel || undefined,
+    cancelledAt: backendOrder.cancelledAt
+      ? new Date(backendOrder.cancelledAt)
+      : undefined,
   };
 }
 
@@ -400,6 +409,32 @@ export async function syncAddOrderToBackend(order: Order): Promise<Order> {
         : undefined,
   };
 
+  const isImmediatePaidSale =
+    order.orderType !== "delivery" &&
+    (order.status.toLowerCase() === "paid" ||
+      Boolean(payload.payments && payload.payments.length > 0));
+
+  if (isImmediatePaidSale) {
+    return runWithPersistentPaymentAttempt(
+      {
+        operation: "CREATE_PAID",
+        targetOrderId: order.id || "quick-sale",
+        payments: payload.payments,
+        itemsCount: payload.items.length,
+      },
+      async (paymentAttemptId) => {
+        const response = await apiClient("/orders", {
+          method: "POST",
+          body: JSON.stringify({
+            ...payload,
+            paymentAttemptId,
+          }),
+        });
+        return mapBackendOrderToFrontend(response);
+      },
+    );
+  }
+
   const response = await apiClient("/orders", {
     method: "POST",
     body: JSON.stringify(payload),
@@ -500,29 +535,39 @@ export async function syncFinalizeOrder(order: Order): Promise<Order> {
           },
         ];
 
-  const response = await apiClient(`/orders/${order.id}/finalize`, {
-    method: "PATCH",
-    body: JSON.stringify({
-      expectedUpdatedAt: order.updatedAt?.toISOString(),
+  return runWithPersistentPaymentAttempt(
+    {
+      operation: "FINALIZE",
+      targetOrderId: order.id,
       payments: paymentsPayload,
-      customerId: order.customerId,
-      customerSnapshotName: order.customerName,
-      customerPhone: order.customerPhone,
-      orderType: order.orderType?.toLowerCase(),
-      customerAddress: order.customerAddress,
-      subTotal: order.subTotal,
-      taxAmount: order.taxAmount,
-      discountAmount: order.discountAmount,
-      finalTotal: order.total,
-      promotionCode: order.promotionCode,
-      cuponId: order.couponId,
-      promotionSource: order.promotionSource,
-      discountId: order.discountId,
-      happyHourId: order.happyHourId,
-      certificateSerials: order.certificateSerials,
-    }),
-  });
-  return mapBackendOrderToFrontend(response);
+    },
+    async (paymentAttemptId) => {
+      const response = await apiClient(`/orders/${order.id}/finalize`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          paymentAttemptId,
+          expectedUpdatedAt: order.updatedAt?.toISOString(),
+          payments: paymentsPayload,
+          customerId: order.customerId,
+          customerSnapshotName: order.customerName,
+          customerPhone: order.customerPhone,
+          orderType: order.orderType?.toLowerCase(),
+          customerAddress: order.customerAddress,
+          subTotal: order.subTotal,
+          taxAmount: order.taxAmount,
+          discountAmount: order.discountAmount,
+          finalTotal: order.total,
+          promotionCode: order.promotionCode,
+          cuponId: order.couponId,
+          promotionSource: order.promotionSource,
+          discountId: order.discountId,
+          happyHourId: order.happyHourId,
+          certificateSerials: order.certificateSerials,
+        }),
+      });
+      return mapBackendOrderToFrontend(response);
+    },
+  );
 }
 
 export async function syncSplitCheckoutOrder(
@@ -544,58 +589,75 @@ export async function syncSplitCheckoutOrder(
           },
         ];
 
-  const response: { paidOrder: BackendOrder; parentOrder: BackendOrder } =
-    await apiClient(`/orders/${parentOrderId}/split-checkout`, {
-      method: "POST",
-      body: JSON.stringify({
-        expectedUpdatedAt: command.expectedUpdatedAt,
-        mode: command.mode,
-        accountName: command.accountName,
-        subAccountAmount: command.subAccountAmount,
-        items: command.items.map((i) => ({
-          ...(typeof i.id === "number" ? { id: i.id } : {}),
-          productId: i.productId,
-          name: i.name,
-          price: i.price,
-          size: i.size.toLowerCase() === "unico" ? "único" : i.size.toLowerCase(),
-          quantity: i.quantity,
-          extras: i.extras
-            ? i.extras.map((e) => ({ name: e.name, price: e.price }))
-            : [],
-          note: i.note,
-          kitchenModifiers: toKitchenModifierPayload(i.kitchenModifiers),
-          giftQuantity: i.giftQuantity || 0,
-          giftReason: i.giftReason,
-          isSentToKitchen: !!i.isSentToKitchen,
-          sentAt: i.sentAt ? new Date(i.sentAt).getTime() : undefined,
-          kitchenStatus: i.kitchenStatus,
-          kitchenId: i.kitchenId,
-          isCombo: Boolean(i.isCombo),
-          comboSelections: i.comboSelections || undefined,
-        })),
-        payments: paymentsPayload,
-        customerId: command.customerId,
-        customerSnapshotName: command.customerName,
-        customerPhone: command.customerPhone,
-        orderType: command.orderType?.toLowerCase(),
-        customerAddress: command.customerAddress,
-        subTotal: command.subTotal,
-        taxAmount: command.taxAmount,
-        discountAmount: command.discountAmount,
-        finalTotal: command.total,
-        promotionCode: command.promotionCode,
-        cuponId: command.couponId,
-        promotionSource: command.promotionSource,
-        discountId: command.discountId,
-        happyHourId: command.happyHourId,
-        certificateSerials: command.certificateSerials,
-      }),
-    });
+  return runWithPersistentPaymentAttempt(
+    {
+      operation: "SPLIT_CHECKOUT",
+      targetOrderId: `${parentOrderId}:${command.mode}:${command.accountName}`,
+      payments: paymentsPayload,
+      mode: command.mode,
+      accountName: command.accountName,
+      subAccountAmount: command.subAccountAmount,
+      itemsCount: command.items.length,
+    },
+    async (paymentAttemptId) => {
+      const response: { paidOrder: BackendOrder; parentOrder: BackendOrder } =
+        await apiClient(`/orders/${parentOrderId}/split-checkout`, {
+          method: "POST",
+          body: JSON.stringify({
+            paymentAttemptId,
+            expectedUpdatedAt: command.expectedUpdatedAt,
+            mode: command.mode,
+            accountName: command.accountName,
+            subAccountAmount: command.subAccountAmount,
+            items: command.items.map((i) => ({
+              ...(typeof i.id === "number" ? { id: i.id } : {}),
+              productId: i.productId,
+              name: i.name,
+              price: i.price,
+              size:
+                i.size.toLowerCase() === "unico"
+                  ? "único"
+                  : i.size.toLowerCase(),
+              quantity: i.quantity,
+              extras: i.extras
+                ? i.extras.map((e) => ({ name: e.name, price: e.price }))
+                : [],
+              note: i.note,
+              kitchenModifiers: toKitchenModifierPayload(i.kitchenModifiers),
+              giftQuantity: i.giftQuantity || 0,
+              giftReason: i.giftReason,
+              isSentToKitchen: !!i.isSentToKitchen,
+              sentAt: i.sentAt ? new Date(i.sentAt).getTime() : undefined,
+              kitchenStatus: i.kitchenStatus,
+              kitchenId: i.kitchenId,
+              isCombo: Boolean(i.isCombo),
+              comboSelections: i.comboSelections || undefined,
+            })),
+            payments: paymentsPayload,
+            customerId: command.customerId,
+            customerSnapshotName: command.customerName,
+            customerPhone: command.customerPhone,
+            orderType: command.orderType?.toLowerCase(),
+            customerAddress: command.customerAddress,
+            subTotal: command.subTotal,
+            taxAmount: command.taxAmount,
+            discountAmount: command.discountAmount,
+            finalTotal: command.total,
+            promotionCode: command.promotionCode,
+            cuponId: command.couponId,
+            promotionSource: command.promotionSource,
+            discountId: command.discountId,
+            happyHourId: command.happyHourId,
+            certificateSerials: command.certificateSerials,
+          }),
+        });
 
-  return {
-    paidOrder: mapBackendOrderToFrontend(response.paidOrder),
-    parentOrder: mapBackendOrderToFrontend(response.parentOrder),
-  };
+      return {
+        paidOrder: mapBackendOrderToFrontend(response.paidOrder),
+        parentOrder: mapBackendOrderToFrontend(response.parentOrder),
+      };
+    },
+  );
 }
 
 export async function syncUpdateTables(

@@ -14,6 +14,7 @@ export interface OrderQueries {
 
 export interface OrderCommands {
   addOrder(command: CreateOrderCommand): Promise<OrderCreationResult>;
+  refreshOrders?(): Promise<Order[]>;
   updateOrderStatus(
     orderId: string,
     status: OrderStatus,

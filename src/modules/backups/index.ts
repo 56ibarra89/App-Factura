@@ -3,6 +3,7 @@ export type {
   BackupGateway,
   BackupItem,
   BackupConfig,
+  BackupStatus,
   BackupType,
   BackupLocation,
   RestoreResult,
