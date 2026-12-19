@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Alert,
   Box,
   Button,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -12,11 +11,9 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import DnsIcon from "@mui/icons-material/Dns";
 import {
   accessTokenStore,
-  describeServerOperationalMode,
-  formatServerHostLabel,
+  describeServerConnection,
   getApiBaseUrl,
   probeServerIdentity,
   type ServerIdentityInfo,
@@ -37,29 +34,7 @@ export function ServerSetupButton({ disabled }: { disabled: boolean }) {
   const [busy, setBusy] = useState(false);
   const [verified, setVerified] = useState<VerifiedDestinationState | null>(null);
   const [error, setError] = useState("");
-  const [currentIdentity, setCurrentIdentity] =
-    useState<ServerIdentityInfo | null>(null);
-
   const configuredUrl = getApiBaseUrl();
-
-  useEffect(() => {
-    let active = true;
-    void probeServerIdentity(configuredUrl, 3500).then((info) => {
-      if (active) {
-        setCurrentIdentity(info);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [configuredUrl]);
-
-  const currentModeInfo = currentIdentity
-    ? describeServerOperationalMode(
-        currentIdentity.operationalMode,
-        currentIdentity.writeEnabled,
-      )
-    : null;
 
   const openDialog = async () => {
     if (!runtime?.getServerSetup) return;
@@ -139,38 +114,12 @@ export function ServerSetupButton({ disabled }: { disabled: boolean }) {
     }
   };
 
-  const destinationMode = verified?.identity
-    ? describeServerOperationalMode(
-        verified.identity.operationalMode,
-        verified.identity.writeEnabled,
-      )
+  const destination = verified
+    ? describeServerConnection(verified.apiBaseUrl, verified.identity, true)
     : null;
 
   return (
     <Stack spacing={1} alignItems="center" sx={{ mt: 2 }}>
-      <Stack
-        direction="row"
-        spacing={1}
-        alignItems="center"
-        justifyContent="center"
-        flexWrap="wrap"
-        useFlexGap
-      >
-        <Chip
-          size="small"
-          variant="outlined"
-          icon={<DnsIcon fontSize="small" />}
-          label={`Servidor: ${formatServerHostLabel(configuredUrl)}`}
-        />
-        {currentModeInfo && (
-          <Chip
-            size="small"
-            color={currentModeInfo.severity}
-            label={`${currentModeInfo.badgeLabel} (Gen #${currentIdentity?.generation ?? 1})`}
-          />
-        )}
-      </Stack>
-
       {runtime?.getServerSetup && (
         <Button size="small" onClick={openDialog} disabled={disabled}>
           Configurar servidor
@@ -186,15 +135,13 @@ export function ServerSetupButton({ disabled }: { disabled: boolean }) {
         <DialogTitle>Configurar servidor de la terminal</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-            Un fallo de conexión nunca cambia automáticamente el servidor de
-            caja. Verifica siempre la identidad y el modo operativo del destino
-            antes de guardar.
+            Servidor en uso · {configuredUrl || "Sin configurar"}
           </Typography>
           <TextField
             autoFocus
             fullWidth
             margin="dense"
-            label="Dirección del servidor"
+            label="Servidor que quieres probar"
             placeholder="192.168.1.50:3000 o https://pizzatogo-api.herokuapp.com"
             helperText={
               managed
@@ -217,13 +164,11 @@ export function ServerSetupButton({ disabled }: { disabled: boolean }) {
           {verified && (
             <Box sx={{ mt: 2 }}>
               <Alert
-                severity={destinationMode?.severity ?? "success"}
+                severity={destination?.color ?? "info"}
                 sx={{ mb: 1.5 }}
               >
                 <Typography variant="subtitle2" fontWeight={700}>
-                  {destinationMode
-                    ? destinationMode.badgeLabel
-                    : "Conexión verificada"}
+                  {destination?.label}
                 </Typography>
                 <Typography variant="body2">
                   Destino: <strong>{verified.apiBaseUrl}</strong>
@@ -235,11 +180,6 @@ export function ServerSetupButton({ disabled }: { disabled: boolean }) {
                       }`
                     : ""}
                 </Typography>
-                {destinationMode && (
-                  <Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
-                    {destinationMode.description}
-                  </Typography>
-                )}
               </Alert>
               {verified.identity && !verified.identity.writeEnabled && (
                 <Alert severity="warning">

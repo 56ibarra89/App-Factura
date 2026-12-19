@@ -19,7 +19,7 @@ import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import VerifiedIcon from "@mui/icons-material/Verified";
 import {
   accessTokenStore,
-  describeServerOperationalMode,
+  describeServerConnection,
   formatServerHostLabel,
   getApiBaseUrl,
   probeServerIdentity,
@@ -205,17 +205,11 @@ export function GuidedServerSwitchDialog({
   };
 
   const currentPresentation = currentIdentity
-    ? describeServerOperationalMode(
-        currentIdentity.operationalMode,
-        currentIdentity.writeEnabled,
-      )
+    ? describeServerConnection(currentBaseUrl, currentIdentity, true)
     : null;
 
   const targetPresentation = evaluation?.targetIdentity
-    ? describeServerOperationalMode(
-        evaluation.targetIdentity.operationalMode,
-        evaluation.targetIdentity.writeEnabled,
-      )
+    ? describeServerConnection(evaluation.normalizedTargetUrl, evaluation.targetIdentity, true)
     : null;
 
   return (
@@ -233,7 +227,7 @@ export function GuidedServerSwitchDialog({
               <strong>Servidor actual:</strong>{" "}
               {formatServerHostLabel(currentBaseUrl)}
               {currentPresentation
-                ? ` · ${currentPresentation.badgeLabel} (Gen #${currentIdentity?.generation ?? 1})`
+                ? ` · ${currentPresentation.label}`
                 : ""}
             </Typography>
             <Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
@@ -314,8 +308,8 @@ export function GuidedServerSwitchDialog({
                 </Typography>
                 <Chip
                   size="small"
-                  color={targetPresentation?.severity ?? "info"}
-                  label={evaluation.recommendedUseLabel}
+                  color={targetPresentation?.color ?? "info"}
+                  label={targetPresentation?.label ?? evaluation.recommendedUseLabel}
                 />
               </Stack>
 

@@ -270,9 +270,9 @@ export const adminModules: AdminModuleItem[] = [
   {
     id: "contingencia",
     category: "Hardware y Sistema",
-    title: "Contingencia y Conciliación",
+    title: "Servidor y contingencia",
     description:
-      "Verifica el servidor activo, sincroniza datos de Heroku en modo recuperación, concilia diferencias y ejecuta el corte coordinado.",
+      "Verifica la conexión, cambia el servidor de esta terminal y administra la recuperación.",
     icon: <CloudSyncIcon fontSize="large" />,
     path: "/admin/contingencia",
     permission: PERMISSIONS.SETTINGS_MANAGE,

@@ -14,6 +14,5 @@ export type {
   TargetServerEvaluation,
   WriteAuthoritySnapshot,
 } from "./model/contingency.types";
-export { ActiveServerStatusBar } from "./ui/ActiveServerStatusBar";
 export { GuidedServerSwitchDialog } from "./ui/GuidedServerSwitchDialog";
 export { default as ContingencyManagementPage } from "./pages/ContingencyManagementPage";

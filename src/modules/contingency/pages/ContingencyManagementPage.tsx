@@ -35,6 +35,7 @@ import PrintIcon from "@mui/icons-material/Print";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import {
+  describeServerConnection,
   describeServerOperationalMode,
   formatServerHostLabel,
   getApiBaseUrl,
@@ -44,6 +45,7 @@ import {
 import { formatBusinessDateTime } from "../../../shared/format";
 import { PageHeader } from "../../../shared/ui";
 import { useCaja } from "../../cash-register";
+import { checkBackendHealthApi } from "../../health";
 import { contingencyGateway } from "../api/contingencyGateway";
 import type {
   CutoverVerificationReport,
@@ -65,6 +67,7 @@ export default function ContingencyManagementPage() {
     null,
   );
   const [identity, setIdentity] = useState<ServerIdentityInfo | null>(null);
+  const [reachable, setReachable] = useState<boolean | null>(null);
   const [reconciliation, setReconciliation] =
     useState<ReconciliationListResponse | null>(null);
   const [cutover, setCutover] = useState<CutoverVerificationReport | null>(
@@ -101,15 +104,20 @@ export default function ContingencyManagementPage() {
     setLoading(true);
     setErrorMessage(null);
     try {
-      const [statusSnap, serverInfo, reconList, cutoverRep] =
+      const [statusSnap, serverInfo, ready, reconList, cutoverRep] =
         await Promise.all([
-          contingencyGateway.getAuthorityStatus(),
+          contingencyGateway.getAuthorityStatus().catch((err: unknown) => {
+            setErrorMessage(err instanceof Error ? err.message : "No se pudo consultar el estado de autoridad.");
+            return null;
+          }),
           probeServerIdentity(baseUrl, 4000),
+          baseUrl ? checkBackendHealthApi() : Promise.resolve(false),
           contingencyGateway.listReconciliation().catch(() => null),
           contingencyGateway.getCutoverVerification().catch(() => null),
         ]);
       setAuthority(statusSnap);
       setIdentity(serverInfo);
+      setReachable(ready);
       setReconciliation(reconList);
       setCutover(cutoverRep);
     } catch (err) {
@@ -231,6 +239,7 @@ export default function ContingencyManagementPage() {
     authority?.operationalMode,
     authority?.writeEnabled,
   );
+  const connection = describeServerConnection(baseUrl, identity, reachable);
   const isReceiverNode = authority?.nodeRole === "receiver";
   const isLocalRecovery =
     !isReceiverNode &&
@@ -248,14 +257,14 @@ export default function ContingencyManagementPage() {
       }}
     >
       <PageHeader
-        title="Contingencia, Conciliación y Corte de Servidor"
+        title="Servidor y contingencia"
         startContent={
           <Button
             variant="outlined"
             startIcon={<ArrowBackIcon />}
             onClick={() => navigate("/admin")}
           >
-            Administración
+            Configuración del Sistema
           </Button>
         }
         actions={
@@ -284,7 +293,7 @@ export default function ContingencyManagementPage() {
               startIcon={<SwapHorizIcon />}
               onClick={() => setSwitchDialogOpen(true)}
             >
-              Transición guiada de servidor
+              Cambiar servidor
             </Button>
           </Stack>
         }
@@ -328,13 +337,11 @@ export default function ContingencyManagementPage() {
                 sx={{ mb: 1 }}
               >
                 <Typography variant="h6" fontWeight={800}>
-                  Servidor conectado: {formatServerHostLabel(baseUrl)}
+                  {formatServerHostLabel(baseUrl)}
                 </Typography>
                 <Chip
-                  color={modeInfo.severity}
-                  label={`${modeInfo.badgeLabel}${
-                    authority ? ` · Generación #${authority.generation}` : ""
-                  }`}
+                  color={connection.color}
+                  label={connection.label}
                 />
                 {authority?.diskFenceActive && (
                   <Chip
@@ -344,9 +351,11 @@ export default function ContingencyManagementPage() {
                   />
                 )}
               </Stack>
-              <Typography variant="body2" color="text.secondary">
-                {modeInfo.description}
-              </Typography>
+              {authority && authority.operationalMode !== "local" && (
+                <Typography variant="body2" color="text.secondary">
+                  {modeInfo.description}
+                </Typography>
+              )}
               {authority && (
                 <Typography
                   variant="caption"

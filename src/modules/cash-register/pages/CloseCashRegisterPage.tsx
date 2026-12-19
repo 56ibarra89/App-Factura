@@ -12,6 +12,7 @@ import PointOfSaleIcon from "@mui/icons-material/PointOfSale";
 import PersonIcon from "@mui/icons-material/Person";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import { BackButton, PageHeader } from "../../../shared/ui";
+import { ServerConnectionIndicator } from "../../health";
 import { useCloseCashRegister } from "../hooks/useCloseCashRegister";
 import { CloseCashRegisterForm } from "../ui/CloseCashRegisterForm";
 import { ShiftCloseBlockersDialog } from "../ui/ShiftCloseBlockersDialog";
@@ -38,6 +39,7 @@ export default function CloseCashRegisterPage() {
         <PageHeader
           title="Cierre de Turno y Arqueo de Caja"
           startContent={<BackButton to="/home" />}
+          actions={<ServerConnectionIndicator />}
         />
         {closeCashRegister.preflightLoading && (
           <LinearProgress sx={{ mb: 1.5, borderRadius: 1 }} />

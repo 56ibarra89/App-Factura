@@ -1,5 +1,6 @@
 import { Box, Typography, Divider, Alert } from "@mui/material";
 import { AuthLayout, BrandingPanel } from "../../auth";
+import { ServerConnectionIndicator } from "../../health";
 import { OpenCashRegisterForm } from "../ui/OpenCashRegisterForm";
 import { useOpenCashRegister } from "../hooks/useOpenCashRegister";
 import { useEffect } from "react";
@@ -57,7 +58,8 @@ export default function OpenCashRegisterPage() {
           Asegúrate de contar el efectivo inicial para garantizar un arqueo preciso al final del turno.
         </Typography>
 
-        <Divider sx={{ mb: 4 }} />
+        <ServerConnectionIndicator />
+        <Divider sx={{ mt: 1, mb: 4 }} />
 
         {currentShift && (
           <Alert severity="warning" sx={{ mb: 3, borderRadius: 2 }}>

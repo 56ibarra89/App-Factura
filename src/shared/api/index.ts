@@ -19,6 +19,7 @@ export type { AccessTokenStore } from "./accessTokenStore";
 export { runtimeConfigGateway } from "./runtimeConfigGateway";
 export type { RuntimeConfigGateway } from "./runtimeConfigGateway";
 export {
+  describeServerConnection,
   describeServerOperationalMode,
   formatServerHostLabel,
   probeServerIdentity,

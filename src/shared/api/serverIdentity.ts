@@ -54,6 +54,42 @@ export function formatServerHostLabel(rawBaseUrl: string): string {
   }
 }
 
+export function describeServerConnection(
+  baseUrl: string,
+  identity: ServerIdentityInfo | null,
+  reachable: boolean | null,
+): { label: string; color: ServerModePresentation["severity"] } {
+  let host = "";
+  try {
+    host = new URL(baseUrl).hostname.toLowerCase();
+  } catch {
+    return { label: "Servidor sin configurar", color: "warning" };
+  }
+  const cloud = host.endsWith(".herokuapp.com");
+  const local = /^(?:10\.|127\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)\d/.test(host)
+    || /^\[(?:fc|fd|fe[89ab])/i.test(host)
+    || host === "[::1]"
+    || /^(?:[^.:]+|.+\.(?:local|lan|home\.arpa))$/.test(host);
+
+  if (reachable === null) return { label: "Verificando conexión…", color: "info" };
+  if (!reachable) {
+    return { label: local ? "Sin conexión con el servidor local" : cloud ? "Sin conexión con la nube" : "Sin conexión con el servidor", color: "error" };
+  }
+
+  const mode = identity?.operationalMode;
+  if (!local && mode === "contingency" && identity?.writeEnabled && !identity.isDraining) {
+    return { label: "Operando en la nube por contingencia", color: "warning" };
+  }
+  if (mode === "read_only_query") {
+    return { label: local ? "Servidor local conectado · Solo consulta" : "Conectado a la nube · Solo consulta", color: "info" };
+  }
+  const label = cloud ? "Conectado a la nube" : local ? "Servidor local conectado" : "Servidor conectado";
+  if (identity && (!identity.writeEnabled || identity.isDraining)) {
+    return { label: `${label} · Caja bloqueada`, color: "warning" };
+  }
+  return { label, color: local && identity?.writeEnabled ? "success" : "info" };
+}
+
 export function describeServerOperationalMode(
   mode: ServerOperationalMode | null | undefined,
   writeEnabled?: boolean,

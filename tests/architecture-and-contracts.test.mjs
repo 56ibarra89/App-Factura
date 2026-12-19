@@ -1997,6 +1997,30 @@ test("Entrega 5: transición guiada de servidor verifica modo operativo, reinici
     false,
   );
 
+  const { describeServerConnection } = identityExports;
+  const heroku = "https://pizzatogo-api-251c474a771e.herokuapp.com";
+  const lan = "http://192.168.1.50:3000";
+  const writer = { operationalMode: "local", writeEnabled: true };
+  assert.equal(describeServerConnection(heroku, writer, true).label, "Conectado a la nube");
+  assert.deepEqual(describeServerConnection(lan, writer, true), {
+    label: "Servidor local conectado", color: "success",
+  });
+  assert.equal(describeServerConnection(lan, writer, false).label, "Sin conexión con el servidor local");
+  assert.equal(describeServerConnection(heroku, { ...writer, operationalMode: "contingency" }, true).label, "Operando en la nube por contingencia");
+  assert.equal(describeServerConnection(lan, { ...writer, isDraining: true }, true).color, "warning");
+  assert.doesNotMatch(
+    fs.readFileSync(path.join(modulesRoot, "auth/ui/LoginForm.tsx"), "utf8"),
+    /ServerSetupButton|ServerConnectionIndicator/,
+  );
+  assert.doesNotMatch(
+    fs.readFileSync(path.join(modulesRoot, "../app/pages/HomePage.tsx"), "utf8"),
+    /ActiveServerStatusBar|GuidedServerSwitchDialog/,
+  );
+  assert.match(
+    fs.readFileSync(path.join(modulesRoot, "../app/navigation/adminModules.tsx"), "utf8"),
+    /title: "Servidor y contingencia"[\s\S]*?path: "\/admin\/contingencia",\s+permission: PERMISSIONS\.SETTINGS_MANAGE/,
+  );
+
   const transitionSource = fs.readFileSync(
     path.join(modulesRoot, "contingency/model/serverTransitionDomain.ts"),
     "utf8",
