@@ -21,13 +21,10 @@ export interface UserAccount {
 }
 
 export interface AccountData {
-  id?: string;
   nombreCompleto: string;
   nombreUsuario: string;
   email: string;
-  pin: string;
-  passwordActual: string;
-  nuevaPassword: string;
-  confirmarPassword: string;
-  themePreference: "light" | "dark";
 }
+
+export type AccountSection = "profile" | "appearance" | "security";
+export type CredentialKind = "password" | "pin";

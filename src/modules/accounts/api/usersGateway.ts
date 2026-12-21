@@ -75,6 +75,8 @@ export const usersGateway: UsersHttpAdapter = {
     apiClient("/users/me", {
       method: "PATCH",
       body: JSON.stringify(payload),
+      isOperationRejection: (message) =>
+        !!payload.currentPassword && message === "La contraseña actual es incorrecta.",
     }),
 
   async delete(id) {

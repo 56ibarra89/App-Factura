@@ -2097,3 +2097,49 @@ test("Entrega 5: transición guiada de servidor verifica modo operativo, reinici
   assert.doesNotMatch(healthHookContent, /saveServer/);
   assert.doesNotMatch(apiClientContent, /saveServer/);
 });
+
+test("Mi cuenta conserva la sesión ante una contraseña incorrecta y renueva un token vencido", async () => {
+  const ts = await import("typescript");
+  const calls = [];
+  const incorrect = "La contraseña actual es incorrecta.";
+  const responses = [
+    [401, { message: incorrect }],
+    [401, { message: "Unauthorized" }],
+    [200, { access_token: "renovado" }],
+    [401, { message: incorrect }],
+  ];
+  let token = "original";
+  const deps = {
+    getApiBaseUrl: () => "https://test.invalid",
+    isJwtTokenExpiringSoon: () => false,
+    accessTokenStore: {
+      get: () => token,
+      getRevision: () => 1,
+      getSessionRevision: () => 1,
+      rotate: (value) => { token = value; },
+    },
+  };
+  const load = (file, imports) => {
+    const exports = {};
+    const js = ts.transpileModule(fs.readFileSync(file, "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    new Function("require", "exports", "window", "fetch", js)(
+      () => imports, exports, { setTimeout, clearTimeout, dispatchEvent() {} },
+      async (url) => {
+        calls.push(new URL(url).pathname);
+        const [status, data] = responses.shift();
+        return Response.json(data, { status });
+      },
+    );
+    return exports;
+  };
+  const api = load(path.join(sharedRoot, "api/apiClient.ts"), deps);
+  const { usersGateway } = load(path.join(modulesRoot, "accounts/api/usersGateway.ts"), api);
+  const change = () => usersGateway.updateOwn({ currentPassword: "incorrecta", pin: "012345" });
+  await assert.rejects(change, { message: incorrect, status: 401 });
+  assert.deepEqual(calls, ["/users/me"]);
+  await assert.rejects(change, { message: incorrect, status: 401 });
+  assert.deepEqual(calls, ["/users/me", "/users/me", "/auth/refresh", "/users/me"]);
+  assert.equal(token, "renovado");
+});

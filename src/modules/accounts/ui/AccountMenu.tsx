@@ -19,7 +19,7 @@ import { useAuth } from "../../auth";
 import { NotificationsMenu } from "../../notifications";
 import { Box } from "@mui/material";
 
-const AccountMenu: React.FC = () => {
+const AccountMenu: React.FC<{ initials?: string }> = ({ initials }) => {
   const navigate = useNavigate();
   const { username, role, logout } = useAuth();
   const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
@@ -60,8 +60,8 @@ const AccountMenu: React.FC = () => {
           aria-haspopup="true"
           aria-expanded={open ? "true" : undefined}
         >
-          <Avatar sx={{ bgcolor: "primary.main" }}>
-            {(username || "U").charAt(0).toUpperCase()}
+          <Avatar sx={{ bgcolor: "primary.main", ...(initials && { color: "primary.contrastText", fontSize: 16, fontWeight: 700 }) }}>
+            {initials || (username || "U").charAt(0).toUpperCase()}
           </Avatar>
         </IconButton>
       </Tooltip>

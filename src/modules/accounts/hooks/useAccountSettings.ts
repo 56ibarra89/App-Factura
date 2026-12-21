@@ -1,200 +1,159 @@
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../auth";
 import { getThemePreference, setThemePreference, type ThemePreference } from "../../../shared/preferences";
 import { validatePasswordStrength } from "../../../shared/validation";
 import {
   usersGateway,
   type UserMutationPayload,
+  type UserProfile,
   type UserProfileGateway,
 } from "../api/usersGateway";
-import type { AccountData } from "../model/account.types";
+import type { AccountData, CredentialKind } from "../model/account.types";
 
-export function useAccountSettings(
-  gateway: UserProfileGateway = usersGateway,
-) {
-  const { username, email, updateUsername, logout } = useAuth();
+function profileFields(user: UserProfile): AccountData {
+  return {
+    nombreCompleto: [user.firstName, user.lastName].filter(Boolean).join(" ").trim(),
+    nombreUsuario: user.username,
+    email: user.email || "",
+  };
+}
 
-  const [data, setData] = useState<AccountData>({
-    nombreCompleto: "",
-    nombreUsuario: username || "",
-    email: email || "",
-    pin: "",
-    passwordActual: "",
-    nuevaPassword: "",
-    confirmarPassword: "",
-    themePreference: getThemePreference(),
-  });
+function saveError(error: unknown, conflict: string) {
+  const message = error instanceof Error ? error.message : "";
+  if (message.toLowerCase().includes("existe")) return conflict;
+  return message || "No se pudieron guardar los cambios. Inténtalo de nuevo.";
+}
 
-  const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState("");
-  const [error, setError] = useState("");
-  const [showLogoutModal, setShowLogoutModal] = useState(false);
+export function useAccountSettings(gateway: UserProfileGateway = usersGateway) {
+  const { username, role, updateUsername, logout } = useAuth();
+  const [profile, setProfile] = useState<AccountData>();
+  const [draft, setDraft] = useState<AccountData>();
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const loadedUsername = useRef<string | undefined>(undefined);
+  const [saving, setSaving] = useState<"profile" | "theme" | "security" | null>(null);
+  const [notice, setNotice] = useState<{ severity: "success" | "error" | "info"; message: string }>();
+  const canEditEmail = role === "admin";
 
   useEffect(() => {
-    if (!username) return;
+    if (!username || loadedUsername.current === username) return;
+    let active = true;
+    loadedUsername.current = undefined;
+    setLoadFailed(false);
+    setProfile(undefined);
+    setDraft(undefined);
+    gateway.findByUsername(username).then((user) => {
+      if (!active) return;
+      const fields = profileFields(user);
+      loadedUsername.current = username;
+      setProfile(fields);
+      setDraft(fields);
+      if (user.themePreference) setThemePreference(user.themePreference);
+    }).catch(() => {
+      if (active) setLoadFailed(true);
+    });
+    return () => { active = false; };
+  }, [gateway, username, attempt]);
 
-    const fetchProfile = async () => {
-      try {
-        const user = await gateway.findByUsername(username);
-        setData((prev) => ({
-          ...prev,
-          id: user.id,
-          nombreUsuario: user.username || "",
-          nombreCompleto: [user.firstName, user.lastName].filter(Boolean).join(" ").trim(),
-          email: user.email || "",
-          pin: user.pin || "",
-          themePreference: (user.themePreference as 'light' | 'dark') || 'light',
-        }));
+  function changeField(field: keyof AccountData, value: string) {
+    if (draft) setDraft({ ...draft, [field]: value });
+    setNotice(undefined);
+  }
 
-          if (user.themePreference) {
-            setThemePreference(user.themePreference as ThemePreference);
-        }
-      } catch (err) {
-        console.error("Error cargando el perfil", err);
-        setError("No se pudo cargar la información del perfil.");
-      }
-    };
-
-    fetchProfile();
-  }, [gateway, username]);
-
-  const handleChange = (field: keyof AccountData, value: string) => {
-    setData((prev) => ({ ...prev, [field]: value }));
-    setError("");
-    setSuccess("");
-    setShowLogoutModal(false);
-
-    if (field === 'themePreference') {
-      setThemePreference(value as ThemePreference);
-
-      if (data.id) {
-        gateway
-          .updateOwn({ themePreference: value as ThemePreference })
-          .catch((err) =>
-            console.error("Error guardando tema en background", err),
-          );
-      }
+  async function saveProfile() {
+    if (!draft || !profile || saving) return;
+    const nombre = draft.nombreCompleto.trim();
+    const usuario = draft.nombreUsuario.trim();
+    const email = draft.email.trim();
+    const changes: UserMutationPayload = {};
+    if (usuario.length < 3) {
+      setNotice({ severity: "error", message: "El nombre de usuario debe tener al menos 3 caracteres." });
+      return;
     }
-  };
-
-  const handleSave = async () => {
-    setLoading(true);
-    setSuccess("");
-    setError("");
-
-    if (!data.id) {
-      setError("Falta el ID del usuario. Recarga la página.");
-      setLoading(false);
+    if (usuario !== profile.nombreUsuario) changes.username = usuario;
+    if (nombre !== profile.nombreCompleto) {
+      const [firstName, ...rest] = nombre.split(/\s+/);
+      const lastName = rest.join(" ");
+      if (!firstName || firstName.length > 80 || lastName.length > 80) {
+        setNotice({ severity: "error", message: "Escribe un nombre válido. El nombre y los apellidos admiten hasta 80 caracteres cada uno." });
+        return;
+      }
+      changes.firstName = firstName;
+      changes.lastName = lastName;
+    }
+    if (canEditEmail && email !== profile.email) {
+      if (!email) {
+        setNotice({ severity: "error", message: "Escribe un correo para sustituir el actual." });
+        return;
+      }
+      changes.email = email;
+    }
+    if (!Object.keys(changes).length) {
+      setDraft(profile);
+      setNotice({ severity: "info", message: "No hay cambios pendientes." });
       return;
     }
 
-    if (!data.nombreUsuario || data.nombreUsuario.trim().length < 3) {
-      setError("El nombre de usuario debe tener al menos 3 caracteres.");
-      setLoading(false);
-      return;
-    }
-
-    if (data.nuevaPassword) {
-      const passwordError = validatePasswordStrength(data.nuevaPassword);
-      if (passwordError) {
-        setError(`La contraseña no es válida: ${passwordError}`);
-        setLoading(false);
-        return;
-      }
-
-      if (data.nuevaPassword !== data.confirmarPassword) {
-        setError("Las nuevas contraseñas no coinciden");
-        setLoading(false);
-        return;
-      }
-
-      if (!data.passwordActual) {
-        setError("Necesita la contraseña actual para definir una nueva");
-        setLoading(false);
-        return;
-      }
-
-    }
-
-    if (data.pin) {
-      if (!/^\d{6}$/.test(data.pin)) {
-        setError("El nuevo PIN debe ser un código numérico de exactamente 6 dígitos");
-        setLoading(false);
-        return;
-      }
-      if (!data.passwordActual) {
-        setError("Necesita la contraseña actual para cambiar el PIN");
-        setLoading(false);
-        return;
-      }
-    }
-
+    setSaving("profile");
+    setNotice(undefined);
     try {
-      const parts = data.nombreCompleto.split(" ");
-      const firstName = parts[0] || "";
-      const lastName = parts.slice(1).join(" ") || "";
-
-      const updatePayload: UserMutationPayload = {
-        username: data.nombreUsuario.trim(),
-        firstName,
-        lastName,
-        ...(data.email.trim() ? { email: data.email.trim() } : {}),
-        themePreference: data.themePreference,
-      };
-
-      if (data.pin) {
-        updatePayload.pin = data.pin;
-      }
-
-      const passwordChanged = !!data.nuevaPassword;
-      if (passwordChanged) {
-        updatePayload.password = data.nuevaPassword;
-      }
-
-      if (data.pin || passwordChanged) {
-        updatePayload.currentPassword = data.passwordActual;
-      }
-
-      await gateway.updateOwn(updatePayload);
-
-      if (username !== data.nombreUsuario.trim()) {
-        updateUsername(data.nombreUsuario.trim());
-      }
-
-      setData((prev) => ({
-        ...prev,
-        pin: "",
-        passwordActual: "",
-        nuevaPassword: "",
-        confirmarPassword: "",
-      }));
-
-      setSuccess("Datos actualizados correctamente");
-      if (passwordChanged || Boolean(data.pin)) {
-        await logout({ localOnly: true });
-      }
-    } catch (err: unknown) {
-      console.error("Error actualizando perfil", err);
-      // Prisma P2002 conflict error will be returned as 409 from the backend with the message
-      const message = err instanceof Error ? err.message : "";
-      if (message.toLowerCase().includes("existe")) {
-         setError("Ese nombre de usuario, PIN o correo ya está en uso por otra cuenta.");
-      } else {
-         setError(message || "Error al actualizar los datos");
-      }
+      const saved = profileFields(await gateway.updateOwn(changes));
+      loadedUsername.current = saved.nombreUsuario;
+      setDraft(saved);
+      setProfile(saved);
+      if (username !== saved.nombreUsuario) updateUsername(saved.nombreUsuario);
+      setNotice({ severity: "success", message: "Perfil actualizado." });
+    } catch (error) {
+      setNotice({ severity: "error", message: saveError(error, "El usuario o el correo ya está en uso.") });
     } finally {
-      setLoading(false);
+      setSaving(null);
     }
-  };
+  }
+
+  async function changeTheme(mode: ThemePreference) {
+    const previous = getThemePreference();
+    if (saving || previous === mode) return;
+    setSaving("theme");
+    setNotice(undefined);
+    setThemePreference(mode);
+    try {
+      await gateway.updateOwn({ themePreference: mode });
+    } catch {
+      setThemePreference(previous);
+      setNotice({ severity: "error", message: "No se pudo guardar el tema. Se restauró el anterior." });
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function saveCredential(kind: CredentialKind, currentPassword: string, value: string, confirm: string) {
+    if (saving) return;
+    if (!currentPassword) return "Escribe tu contraseña actual.";
+    if (kind === "pin") {
+      if (!/^\d{6}$/.test(value)) return "El PIN debe tener exactamente 6 dígitos.";
+    } else {
+      const error = validatePasswordStrength(value);
+      if (error) return "La nueva contraseña requiere " + error + ".";
+      if (value !== confirm) return "Las contraseñas no coinciden.";
+    }
+
+    setSaving("security");
+    try {
+      await gateway.updateOwn({ currentPassword, [kind]: value });
+      await logout({ localOnly: true });
+    } catch (error) {
+      return saveError(error, "Ese PIN ya está en uso. Elige otro.");
+    } finally {
+      setSaving(null);
+    }
+  }
 
   return {
-    data,
-    loading,
-    success,
-    error,
-    showLogoutModal,
-    setShowLogoutModal,
-    handleChange,
-    handleSave,
+    profile, draft, canEditEmail, saving, loadFailed, notice,
+    unsaved: profile?.nombreCompleto !== draft?.nombreCompleto ||
+      profile?.nombreUsuario !== draft?.nombreUsuario || profile?.email !== draft?.email,
+    retry: () => setAttempt((n) => n + 1),
+    clearNotice: () => setNotice(undefined),
+    changeField, saveProfile, changeTheme, saveCredential,
   };
 }

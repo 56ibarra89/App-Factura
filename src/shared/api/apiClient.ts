@@ -38,6 +38,8 @@ export interface ApiRequestOptions<T = any> extends RequestInit {
    * Validador opcional de contrato en ejecución para garantizar la forma de la respuesta HTTP.
    */
   validateResponse?: ResponseValidator<T>;
+  /** Distingue un rechazo de la operación de la expiración de la sesión. */
+  isOperationRejection?: (message: string) => boolean;
 }
 
 export class ApiClientError extends Error {
@@ -222,6 +224,7 @@ export const authorizedFetch = async (
   const {
     timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
     trackUserActivity = false,
+    isOperationRejection,
     ...requestOptions
   } = options;
   const hasMultipartBody = requestOptions.body instanceof FormData;
@@ -248,6 +251,14 @@ export const authorizedFetch = async (
     ...(requestOptions.headers as Record<string, string>),
   };
 
+  async function checkOperationRejection(response: Response) {
+    if (!isOperationRejection) return;
+    const body = await response.clone().json().catch(() => null);
+    if (typeof body?.message === "string" && isOperationRejection(body.message)) {
+      throw new ApiClientError(body.message, response.status);
+    }
+  }
+
   let response = await fetchWithTimeout(
     url,
     {
@@ -260,6 +271,7 @@ export const authorizedFetch = async (
 
   if (!response.ok) {
     if (response.status === 401 && !isAuthEndpoint(endpoint)) {
+      if (isOperationRejection) await checkOperationRejection(response);
       if (accessTokenStore.getSessionRevision() !== requestSession) {
         throw new Error('La sesión cambió durante la petición.');
       }
@@ -287,6 +299,7 @@ export const authorizedFetch = async (
       }
 
       if (!response.ok && response.status === 401) {
+        if (refreshedToken && isOperationRejection) await checkOperationRejection(response);
         if (accessTokenStore.getSessionRevision() !== requestSession) {
           throw new Error('La sesión cambió durante la petición.');
         }

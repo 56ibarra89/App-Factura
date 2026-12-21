@@ -1,56 +1,80 @@
-import { Box, Grid } from "@mui/material";
+import { useState } from "react";
+import { Alert, Box, Button, CircularProgress, Snackbar } from "@mui/material";
 import { BackButton, PageHeader } from "../../../shared/ui";
 import { useAccountSettings } from "../hooks/useAccountSettings";
+import type { AccountSection, CredentialKind } from "../model/account.types";
 import AccountMenu from "../ui/AccountMenu";
 import { ProfileCard } from "../ui/profile/ProfileCard";
 import { AccountSettingsForm } from "../ui/profile/AccountSettingsForm";
-import { LogoutAllDevicesModal } from "../ui/profile/LogoutAllDevicesModal";
+import { AppearanceCard } from "../ui/profile/AppearanceCard";
+import { SecurityCard } from "../ui/profile/SecurityCard";
+import { CredentialDialog } from "../ui/profile/CredentialDialog";
 
 export default function MyAccountPage() {
-  const { data, loading, error, success, showLogoutModal, setShowLogoutModal, handleChange, handleSave } = useAccountSettings();
+  const [section, setSection] = useState<AccountSection>("profile");
+  const [credential, setCredential] = useState<CredentialKind>();
+  const {
+    profile, draft, canEditEmail, saving, loadFailed, notice, retry, clearNotice, unsaved,
+    changeField, saveProfile, changeTheme, saveCredential,
+  } = useAccountSettings();
+
+  const initials = (profile?.nombreCompleto || profile?.nombreUsuario || "")
+    .split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
+  const busy = saving !== null;
 
   return (
-    <Box
-      minHeight="100vh"
-      sx={{
-        bgcolor: 'background.default',
-        pt: 4,
-        pb: 4,
-        px: { xs: 2, md: 6 },
-        display: "flex",
-        flexDirection: "column",
-      }}
-    >
+    <Box minHeight="100vh" sx={{ bgcolor: "background.default", py: { xs: 2, sm: 4 }, px: { xs: 1.5, sm: 3, xl: 4 } }}>
       <PageHeader
-        title="Mi Cuenta"
-        startContent={<BackButton to="/home" />}
-        actions={<AccountMenu />}
+        title="Mi cuenta"
+        startContent={<BackButton to="/home" aria-label="Volver al inicio" sx={{ mr: 1 }} />}
+        actions={<AccountMenu initials={initials} />}
       />
 
-      <Grid container spacing={4} sx={{ mt: 1, flex: 1 }}>
-        {}
-        <Grid size={{ xs: 12, md: 4, lg: 3 }}>
-          <ProfileCard username={data.nombreUsuario} fullName={data.nombreCompleto} />
-        </Grid>
-
-        {}
-        <Grid size={{ xs: 12, md: 8, lg: 9 }}>
-          <AccountSettingsForm
-            data={data}
-            loading={loading}
-            error={error}
-            success={success}
-            onChange={handleChange}
-            onSave={handleSave}
+      {loadFailed ? (
+        <Alert severity="error" action={<Button color="inherit" onClick={retry}>Reintentar</Button>}>
+          No se pudo cargar la información del perfil.
+        </Alert>
+      ) : !profile || !draft ? (
+        <Box textAlign="center"><CircularProgress aria-label="Cargando perfil" /></Box>
+      ) : (
+        <Box sx={{
+          display: "grid", alignItems: "start", gap: { xs: 2, md: 3, xl: 4 },
+          gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "max(280px, 25%) minmax(0, 1fr)" },
+        }}>
+          <ProfileCard
+            profile={profile} initials={initials} section={section}
+            onSelect={(next) => { setSection(next); clearNotice(); }}
           />
-        </Grid>
-      </Grid>
+          {section === "profile" && (
+            <AccountSettingsForm
+              data={draft} canEditEmail={canEditEmail} disabled={busy} saving={saving === "profile"}
+              onChange={changeField} onSave={saveProfile}
+            />
+          )}
+          {section === "appearance" && (
+            <AppearanceCard disabled={busy} onSelect={changeTheme} />
+          )}
+          {section === "security" && (
+            <SecurityCard
+              disabled={busy}
+              onChange={(kind) => { clearNotice(); setCredential(kind); }}
+            />
+          )}
+          {credential && (
+            <CredentialDialog
+              kind={credential} saving={busy} unsaved={unsaved} onClose={() => setCredential(undefined)}
+              onSave={saveCredential}
+            />
+          )}
+        </Box>
+      )}
 
-      <LogoutAllDevicesModal
-        open={showLogoutModal}
-        onClose={() => setShowLogoutModal(false)}
-      />
+      {notice && (
+        <Snackbar open autoHideDuration={notice.severity === "error" ? null : 3500}
+          onClose={clearNotice} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
+          <Alert severity={notice.severity} onClose={clearNotice}>{notice.message}</Alert>
+        </Snackbar>
+      )}
     </Box>
   );
 }
-

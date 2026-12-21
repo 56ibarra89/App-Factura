@@ -1,87 +1,72 @@
-import { Box, Typography, Avatar, Divider, Paper } from "@mui/material";
-import PersonIcon from "@mui/icons-material/Person";
-import ShieldIcon from "@mui/icons-material/Security";
-import logo from "../../../../assets/images/logo.png";
-import {
-  ROLE_LABELS,
-  useAuth,
-} from "../../../auth";
+import { Avatar, Box, ButtonBase, Card, Divider, Stack, Typography, alpha } from "@mui/material";
+import PersonOutline from "@mui/icons-material/PersonOutline";
+import DesktopWindowsOutlined from "@mui/icons-material/DesktopWindowsOutlined";
+import LockOutlined from "@mui/icons-material/LockOutlined";
+import Security from "@mui/icons-material/Security";
+import { ROLE_LABELS, useAuth } from "../../../auth";
+import type { AccountData, AccountSection } from "../../model/account.types";
+
+const sections = [
+  { id: "profile", label: "Perfil", icon: PersonOutline },
+  { id: "appearance", label: "Apariencia", icon: DesktopWindowsOutlined },
+  { id: "security", label: "Seguridad", icon: LockOutlined },
+] as const;
 
 interface ProfileCardProps {
-  username: string;
-  fullName: string;
+  profile: AccountData;
+  initials: string;
+  section: AccountSection;
+  onSelect: (section: AccountSection) => void;
 }
 
-export function ProfileCard({ username, fullName }: ProfileCardProps) {
-  const { role } = useAuth();
-
+export function ProfileCard({ profile, initials, section, onSelect }: ProfileCardProps) {
+  const { role, accessRoleName } = useAuth();
   return (
-    <Paper
-      elevation={0}
-      sx={{
-        bgcolor: "background.paper",
-        color: "text.primary",
-        p: 3,
-        borderRadius: 2,
-        border: "1px solid",
-        borderColor: "divider",
-        boxShadow: "none",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        textAlign: "center",
-        height: "100%",
-        position: "relative",
-        overflow: "hidden",
-      }}
-    >
-      <Box
-        sx={{
-          width: "100%",
-          display: "flex",
-          alignItems: "center",
-          gap: 2,
-        }}
-      >
-        <Box
-          component="img"
-          src={logo}
-          alt="Logo"
-          sx={{ width: 64, height: 64, objectFit: "contain" }}
-        />
-        <Avatar
-          sx={{
-            width: 56,
-            height: 56,
-            bgcolor: "action.hover",
-            color: "primary.main",
-            border: "1px solid",
-            borderColor: "divider",
-          }}
-        >
-          <PersonIcon sx={{ fontSize: 32 }} />
+    <Card sx={{ p: { xs: 1, sm: 1.5, lg: 2 } }}>
+      <Stack direction="row" alignItems="center" spacing={2} sx={{ p: { xs: 1, lg: 1.5 } }}>
+        <Avatar sx={{
+          bgcolor: "primary.main", color: "primary.contrastText", fontWeight: 700,
+          width: { xs: 56, xl: 80 }, height: { xs: 56, xl: 80 }, fontSize: { xs: 22, xl: 28 },
+        }}>
+          {initials}
         </Avatar>
-      </Box>
-
-      <Divider sx={{ width: "100%", my: 2.5 }} />
-
-      <Box sx={{ width: "100%" }}>
-        <Typography variant="h6" fontWeight={700}>
-          {fullName || "Cargando..."}
-        </Typography>
-        <Box sx={{ mt: 2 }}>
-          <Typography variant="caption" color="text.secondary">Usuario</Typography>
-          <Typography variant="body2" fontWeight={600}>@{username}</Typography>
-        </Box>
-        <Divider sx={{ my: 1.5 }} />
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-          <ShieldIcon sx={{ fontSize: 18, color: "primary.main" }} />
-          <Typography variant="body2" fontWeight={600}>
-            {role ? ROLE_LABELS[role as keyof typeof ROLE_LABELS] || role : "Sin rol"}
+        <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+          <Typography variant="h6" fontWeight={800} lineHeight={1.25}>
+            {profile.nombreCompleto || profile.nombreUsuario}
           </Typography>
+          <Typography color="text.secondary" mt={0.5}>@{profile.nombreUsuario}</Typography>
+          <Stack direction="row" alignItems="center" spacing={1} mt={1}>
+            <Security color="primary" fontSize="small" />
+            <Typography variant="body2">{accessRoleName || (role && ROLE_LABELS[role]) || "Sin rol"}</Typography>
+          </Stack>
         </Box>
-      </Box>
-    </Paper>
+      </Stack>
+      <Divider sx={{ mx: 1, my: { xs: 1, md: 2 } }} />
+      <Stack component="nav" aria-label="Mi cuenta" direction={{ xs: "row", md: "column" }} spacing={0.5}>
+        {sections.map(({ id, label, icon: Icon }) => {
+          const active = section === id;
+          return (
+            <ButtonBase
+              key={id}
+              aria-current={active ? "page" : undefined}
+              onClick={() => onSelect(id)}
+              sx={{
+                flex: { xs: 1, md: "initial" }, minHeight: 50, py: 1, px: { md: 2 },
+                gap: { xs: 0.5, sm: 1.75 }, borderRadius: 1.25,
+                flexDirection: { xs: "column", sm: "row" },
+                justifyContent: { xs: "center", md: "flex-start" },
+                fontSize: { xs: 13, sm: 17 }, fontWeight: 600,
+                bgcolor: (theme) => active ? alpha(theme.palette.primary.main, theme.palette.mode === "dark" ? 0.24 : 0.1) : undefined,
+                "&:hover": { bgcolor: active ? undefined : "action.hover" },
+                "&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main" },
+              }}
+            >
+              <Icon sx={{ color: active ? "primary.main" : "text.secondary" }} />
+              {label}
+            </ButtonBase>
+          );
+        })}
+      </Stack>
+    </Card>
   );
 }
-
