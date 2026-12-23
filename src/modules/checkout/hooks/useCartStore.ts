@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, useEffect } from "react";
 import type { Order, OrderItem, OrderItemInput } from "../../orders";
 import type { SelectedExtra } from "../../catalog";
+import { sameCartProduct } from "../model/cartProducts";
 import {
   useTaxConfig,
   type KitchenModifierSelection,
@@ -189,6 +190,7 @@ export function useCartStore(activeOrder?: Order | null) {
         const existingIndex = prev.findIndex(
           (item) =>
             item.name === newItem.name &&
+            sameCartProduct(item, newItem) &&
             item.size === newItem.size &&
             extrasKey(item.extras) === extrasKey(newItem.extras) &&
             modifiersKey(item.kitchenModifiers) ===

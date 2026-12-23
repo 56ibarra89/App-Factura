@@ -2,7 +2,8 @@ import {
   Box,
   Typography,
   IconButton,
-  Paper,
+  Stack,
+  Tooltip,
   TextField,
   Button,
 } from "@mui/material";
@@ -20,7 +21,6 @@ import {
   type SelectedComboOptionItem,
 } from "../../orders";
 import type { KitchenModifierSelection } from "../../settings";
-import { LOGIN_COLORS } from "../../../shared/theme";
 import KitchenModifiersDialog from "./KitchenModifiersDialog";
 
 interface CartItemProps {
@@ -66,53 +66,28 @@ const CartItem = ({
   onChangeKitchenInstructions,
 }: CartItemProps) => {
   const [modifierDialogOpen, setModifierDialogOpen] = useState(false);
+  const [showGifts, setShowGifts] = useState(false);
+
+  const lineAmount = price * Math.max(0, quantity - giftQuantity);
 
   return (
     <>
-      <Paper
-        elevation={0}
-        sx={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          p: 1,
-          mb: 1,
-          border: "1px solid",
-          borderColor: "divider",
-          borderRadius: 1.5,
-        }}
-      >
-        <Box sx={{ minWidth: 0, flex: 1, mr: 1 }}>
-          <Box display="flex" alignItems="center" gap={0.8} flexWrap="wrap">
-            <Typography fontWeight="bold">{name}</Typography>
-            {isCombo && (
-              <Chip
-                icon={
-                  <Inventory2Icon
-                    sx={{ fontSize: "0.75rem !important", color: "#fff" }}
-                  />
-                }
-                label="COMBO"
-                size="small"
-                sx={{
-                  bgcolor: LOGIN_COLORS.primary,
-                  color: "#fff",
-                  fontWeight: "bold",
-                  fontSize: "0.6rem",
-                  height: 18,
-                }}
-              />
-            )}
-            {locked && (
-              <Chip
-                icon={<LockOutlinedIcon />}
-                label="Abono registrado"
-                size="small"
-                variant="outlined"
-              />
-            )}
-          </Box>
-
+      <Box sx={{ py: 1.5, borderBottom: 1, borderColor: "divider", overflowWrap: "anywhere" }}>
+        <Stack direction="row" justifyContent="space-between" alignItems="baseline" gap={1}>
+          <Typography fontWeight={700} lineHeight={1.3}>{name}</Typography>
+          <Typography fontWeight={700} sx={{ whiteSpace: "nowrap" }}>C${lineAmount.toFixed(2)}</Typography>
+        </Stack>
+        <Stack direction="row" alignItems="center" flexWrap="wrap" gap={0.75}>
+          {quantity > 1 && <Typography variant="body2" color="text.secondary">C${price.toFixed(2)} c/u</Typography>}
+          {isCombo && <Chip icon={<Inventory2Icon />} label="Combo" size="small" />}
+          {locked && <Chip icon={<LockOutlinedIcon />} label="Abono registrado" size="small" variant="outlined" />}
+          {giftQuantity > 0 && (
+            <Typography variant="caption" color="success.main" fontWeight={600}>
+              {giftQuantity} de regalo (−C${(price * giftQuantity).toFixed(2)})
+            </Typography>
+          )}
+        </Stack>
+        <Box>
           {/* Desglose de ítems seleccionados del combo */}
           {comboSelections && comboSelections.length > 0 && (
             <Box
@@ -121,7 +96,7 @@ const CartItem = ({
               pl={1}
               sx={{
                 borderLeft: "2px solid",
-                borderColor: LOGIN_COLORS.primary,
+                borderColor: "primary.main",
               }}
             >
               {comboSelections.map((s, sIdx) => {
@@ -158,7 +133,7 @@ const CartItem = ({
           {extras.length > 0 && (
             <Typography
               variant="caption"
-              color="primary.main"
+              color="text.secondary"
               sx={{ display: "block" }}
             >
               + {extras.map((e) => e.name).join(", ")}
@@ -174,104 +149,79 @@ const CartItem = ({
               Nota: {note}
             </Typography>
           )}
-          <Typography variant="body2" color="text.secondary">
-            C${price.toFixed(2)} x {quantity} = C$
-            {(price * Math.max(0, quantity - giftQuantity)).toFixed(2)}
-          </Typography>
-          {onChangeKitchenInstructions && !locked && (
-            <Button
-              size="small"
-              variant="text"
-              startIcon={<EditNoteIcon />}
-              onClick={() => setModifierDialogOpen(true)}
-              sx={{ mt: 0.5, px: 0, fontWeight: 800 }}
-            >
-              Modificadores / nota
-            </Button>
-          )}
-          {giftQuantity > 0 && (
-            <Typography
-              variant="caption"
-              color="success.main"
-              sx={{ display: "flex", alignItems: "center", gap: 0.5 }}
-            >
-              <CardGiftcardIcon fontSize="small" /> {giftQuantity} de regalo
-              (-C${(price * giftQuantity).toFixed(2)})
-            </Typography>
-          )}
         </Box>
-        <Box
-          display="flex"
-          flexDirection="column"
-          gap={1}
-          alignItems="flex-end"
-        >
-          <Box display="flex" alignItems="center" gap={0.25}>
-            <IconButton disabled={locked} onClick={onRemove} size="small" sx={{ width: 32, height: 32 }}>
+        {!locked && (
+          <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={0.5} mt={1}>
+            {onChangeKitchenInstructions && (
+              <Button
+                color="inherit" startIcon={<EditNoteIcon />} onClick={() => setModifierDialogOpen(true)}
+                sx={{ color: "text.secondary", minHeight: 42, px: 0.5, fontWeight: 600,
+                  "@media (max-width: 1199px)": { fontSize: 13, "& .MuiButton-startIcon": { mr: 0.5 } },
+                }}
+              >
+                {note || kitchenModifiers?.length ? "Editar nota" : "Nota a cocina"}
+              </Button>
+            )}
+            {onChangeGiftQuantity && (
+              <Tooltip title="Unidades de regalo">
+                <IconButton
+                  aria-label={`Unidades de regalo de ${name}`}
+                  aria-expanded={showGifts}
+                  color={giftQuantity || showGifts ? "success" : "default"}
+                  onClick={() => setShowGifts(!showGifts)}
+                >
+                  <CardGiftcardIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
+            <Stack direction="row" alignItems="center" ml="auto" sx={{
+              border: 1, borderColor: "divider", borderRadius: 1.25,
+              "& .MuiIconButton-root": { width: 42, height: 42, borderRadius: 1 },
+            }}>
+              <IconButton aria-label={`Restar unidad de ${name}`} onClick={onRemove}>
+                <RemoveIcon fontSize="small" />
+              </IconButton>
+              <TextField
+                type="number" value={quantity}
+                onChange={(event) => {
+                  const value = Number.parseInt(event.target.value, 10);
+                  if (!Number.isNaN(value)) onChangeQuantity?.(value);
+                }}
+                slotProps={{ htmlInput: { min: 1, max: 999, "aria-label": `Cantidad de ${name}` } }}
+                size="small"
+                sx={{
+                  width: 44,
+                  "& .MuiOutlinedInput-root": { height: 40 },
+                  "& fieldset": { borderColor: "transparent" },
+                  "& input": { p: 0, textAlign: "center", fontWeight: 700, fontVariantNumeric: "tabular-nums" },
+                  "& input::-webkit-outer-spin-button, & input::-webkit-inner-spin-button": { WebkitAppearance: "none" },
+                }}
+              />
+              <IconButton aria-label={`Sumar unidad de ${name}`} onClick={onAdd}>
+                <AddIcon fontSize="small" />
+              </IconButton>
+            </Stack>
+          </Stack>
+        )}
+        {showGifts && onChangeGiftQuantity && !locked && (
+          <Stack direction="row" gap={0.5} alignItems="center" mt={0.5} color="text.secondary">
+            <Typography variant="body2">De regalo</Typography>
+            <IconButton
+              aria-label={`Restar regalo de ${name}`} disabled={giftQuantity <= 0}
+              onClick={() => onChangeGiftQuantity(Math.max(0, giftQuantity - 1))}
+            >
               <RemoveIcon fontSize="small" />
             </IconButton>
-
-            <TextField
-              type="number"
-              value={quantity}
-              disabled={locked}
-              onChange={(e) => {
-                const value = parseInt(e.target.value, 10);
-                if (!isNaN(value) && onChangeQuantity) {
-                  onChangeQuantity(value);
-                }
-              }}
-              inputProps={{
-                min: 1,
-                style: {
-                  MozAppearance: "textfield",
-                },
-              }}
-              size="small"
-              sx={{
-                width: 36,
-                "& .MuiOutlinedInput-root": { height: 32 },
-                "& input": { p: 0, textAlign: "center", fontVariantNumeric: "tabular-nums" },
-                "& input::-webkit-outer-spin-button, & input::-webkit-inner-spin-button":
-                  {
-                    WebkitAppearance: "none",
-                    margin: 0,
-                  },
-              }}
-            />
-
-            <IconButton disabled={locked} onClick={onAdd} size="small" sx={{ width: 32, height: 32 }}>
+            <Typography variant="body2" fontWeight={600}>{giftQuantity}</Typography>
+            <IconButton
+              aria-label={`Sumar regalo de ${name}`} disabled={giftQuantity >= quantity}
+              onClick={() => onChangeGiftQuantity(Math.min(quantity, giftQuantity + 1))}
+            >
               <AddIcon fontSize="small" />
             </IconButton>
-          </Box>
-          {onChangeGiftQuantity && !locked && (
-            <Box display="flex" alignItems="center" gap={0.5}>
-              <CardGiftcardIcon fontSize="small" color="success" />
-              <IconButton
-                size="small"
-                onClick={() =>
-                  onChangeGiftQuantity(Math.max(0, giftQuantity - 1))
-                }
-                disabled={giftQuantity <= 0}
-                sx={{ padding: 0.5 }}
-              >
-                <RemoveIcon fontSize="inherit" />
-              </IconButton>
-              <Typography variant="body2">{giftQuantity}</Typography>
-              <IconButton
-                size="small"
-                onClick={() =>
-                  onChangeGiftQuantity(Math.min(quantity, giftQuantity + 1))
-                }
-                disabled={giftQuantity >= quantity}
-                sx={{ padding: 0.5 }}
-              >
-                <AddIcon fontSize="inherit" />
-              </IconButton>
-            </Box>
-          )}
-        </Box>
-      </Paper>
+          </Stack>
+        )}
+      </Box>
       {onChangeKitchenInstructions && !locked && (
         <KitchenModifiersDialog
           open={modifierDialogOpen}

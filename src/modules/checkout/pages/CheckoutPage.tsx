@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import BillingDialogs from "../ui/BillingDialogs";
 import Cart from "../ui/Cart";
+import { canClearDraft, productQuantities } from "../model/cartProducts";
 import { CategoryTabs, ProductGrid, useCatalog } from "../../catalog";
 import { PERMISSIONS, useAuth } from "../../auth";
 import {
@@ -261,41 +262,54 @@ const CheckoutPage = () => {
     [categories],
   );
   const visibleTab = selectedTab < categoriesByRevenue.length ? selectedTab : 0;
-  const currentProducts = categoriesByRevenue[visibleTab]?.items || [];
+  const category = categoriesByRevenue[visibleTab];
+  const quantities = useMemo(() => productQuantities(category?.items ?? [], cart), [category, cart]);
+  const canClear = !storeTableOrder && !hydratedOrderId && !tableConflict && !isCheckoutMode && canClearDraft(cart);
+  const delivery = Boolean(deliveryCustomer || deliveryPhone || deliveryAddress || state?.fromDeliveryPage);
   const previewConflictActionLabel = getTableConflictActionLabel(
     activeOrder ? "version-outdated" : "table-occupied",
   );
 
   return (
-    <Box display="flex" height="100vh" overflow="hidden">
+    <Box sx={{
+      display: "flex", height: "100vh", overflow: "hidden",
+      flexDirection: { xs: "column", md: "row" },
+    }}>
       <CategoryTabs
         categories={categoriesByRevenue}
         selectedTab={categoriesByRevenue.length ? visibleTab : false}
         onTabChange={(_, newValue) => setSelectedTab(newValue)}
       />
 
-      <ProductGrid
-        products={currentProducts}
-        onProductClick={(product) =>
-          handleAddToCart(product, categoriesByRevenue[visibleTab]?.kitchenId)
-        }
-      />
-
-      <Cart
-        cartItems={cart}
-        subTotal={subTotal}
-        taxAmount={taxAmount}
-        total={total}
-        onAddItem={handleAddToCartItem}
-        onRemoveItem={handleRemoveItem}
-        onChangeQuantity={handleChangeQuantity}
-        onChangeGiftQuantity={handleChangeGiftQuantity}
-        onChangeKitchenInstructions={handleChangeKitchenInstructions}
-        onPreviewClick={() => setPreviewOpen(true)}
-        onOpenCertificado={() => setCertificateOpen(true)}
-        onSendToKitchen={kitchen.requestDispatch}
-        isTableOrder={!!tableId}
-      />
+      <Box sx={{
+        display: "flex", flex: 1, minWidth: 0, minHeight: 0,
+        "@media (max-width: 669px)": { flexDirection: "column", overflowY: "auto" },
+      }}>
+        <ProductGrid
+          title={category?.label ?? "Productos"}
+          products={category?.items ?? []}
+          quantities={quantities}
+          onProductClick={(product) => handleAddToCart(product, category?.kitchenId)}
+        />
+        <Cart
+          orderLabel={tableId ? `Mesa ${tableId}` : delivery ? "Delivery" : undefined}
+          onClear={canClear ? handleClearCart : undefined}
+          discountAmount={discountAmount}
+          cartItems={cart}
+          subTotal={subTotal}
+          taxAmount={taxAmount}
+          total={total}
+          onAddItem={handleAddToCartItem}
+          onRemoveItem={handleRemoveItem}
+          onChangeQuantity={handleChangeQuantity}
+          onChangeGiftQuantity={handleChangeGiftQuantity}
+          onChangeKitchenInstructions={handleChangeKitchenInstructions}
+          onPreviewClick={() => setPreviewOpen(true)}
+          onOpenCertificado={() => setCertificateOpen(true)}
+          onSendToKitchen={kitchen.requestDispatch}
+          isTableOrder={!!tableId}
+        />
+      </Box>
 
       <BillingDialogs
         products={{

@@ -1,21 +1,29 @@
-
-import { Box, Tabs, Tab, IconButton, alpha } from "@mui/material";
-import { Home } from "@mui/icons-material";
+import { Box, Button, SvgIcon, Tab, Tabs, Typography, alpha, useMediaQuery } from "@mui/material";
+import HomeOutlined from "@mui/icons-material/HomeOutlined";
+import ArrowBack from "@mui/icons-material/ArrowBack";
+import {
+  mdiBaguette, mdiCakeVariantOutline, mdiCupWater, mdiFoodDrumstickOutline,
+  mdiFoodForkDrink, mdiFoodOutline, mdiFrenchFries, mdiHamburger, mdiPizza, mdiTaco,
+} from "@mdi/js";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import type { Category } from "../model/catalog.types";
 import { CATEGORY_ICONS } from "./categoryIcons";
 import { useAuth } from "../../auth";
 
-const defaultIconMap: Record<string, JSX.Element> = {
-  Pizzas: CATEGORY_ICONS.LocalPizza,
-  Hamburguesas: CATEGORY_ICONS.LunchDining,
-  "Combos del menú": CATEGORY_ICONS.Fastfood,
-  Mexicanos: CATEGORY_ICONS.Fastfood,
-  Submarinos: CATEGORY_ICONS.LunchDining,
-  Alitas: CATEGORY_ICONS.Restaurant,
-  Postres: CATEGORY_ICONS.Cake,
-  Bebidas: CATEGORY_ICONS.LocalDrink,
+const icons: Record<string, string> = {
+  pizzas: mdiPizza, hamburguesas: mdiHamburger, bebidas: mdiCupWater,
+  combos: mdiFoodOutline, "combos del menú": mdiFoodOutline,
+  mexicanos: mdiTaco, "platillos mexicanos": mdiTaco, submarinos: mdiBaguette,
+  alitas: mdiFoodDrumstickOutline, "alitas de pollo": mdiFoodDrumstickOutline,
+  postres: mdiCakeVariantOutline, papas: mdiFrenchFries, complementos: mdiFoodForkDrink,
 };
+
+function categoryIcon(category: Category) {
+  const path = icons[category.label.trim().toLocaleLowerCase("es")];
+  const custom = category.icon && CATEGORY_ICONS[category.icon];
+  if (custom && category.icon !== "Restaurant") return custom;
+  return path ? <SvgIcon><path d={path} /></SvgIcon> : CATEGORY_ICONS.Restaurant;
+}
 
 interface CategoryTabsProps {
   categories: Category[];
@@ -34,99 +42,71 @@ const CategoryTabs = ({
   const [searchParams] = useSearchParams();
   const tableId = searchParams.get("tableId");
 
-  const handleNavigation = () => {
-    if (tableId) {
-      navigate("/mesas");
-    } else if (
-      role === "despachador" ||
-      Boolean(location.state?.fromDeliveryPage)
-    ) {
-      navigate("/delivery");
-    } else {
-      navigate("/home");
-    }
-  };
+  const horizontal = useMediaQuery("(max-width: 899px)");
+  const delivery = role === "despachador" || location.state?.fromDeliveryPage;
+  const destination = tableId ? "/mesas" : delivery ? "/delivery" : "/home";
 
   return (
     <Box
-      width="128px"
-      display="flex"
-      flexDirection="column"
-      height="100%"
-      bgcolor="background.paper"
-      p={1}
+      component="nav" aria-label="Catálogo"
       sx={{
-        boxSizing: "border-box",
-        borderRight: "1px solid",
-        borderColor: "divider",
+        display: "flex", flexDirection: horizontal ? "row" : "column",
+        width: horizontal ? "100%" : "clamp(160px, 16vw, 280px)",
+        flexShrink: 0, minHeight: 0, bgcolor: "background.paper",
+        p: { xs: 0.75, lg: 1.25 }, borderRight: horizontal ? 0 : 1,
+        borderBottom: horizontal ? 1 : 0, borderColor: "divider",
       }}
     >
-      <Box sx={{ mb: 2, display: "flex", justifyContent: "center" }}>
-        <IconButton
-          onClick={handleNavigation}
-          sx={{
-            bgcolor: "background.paper",
-            border: "1px solid",
-            borderColor: "divider",
-            borderRadius: 2,
-            boxShadow: "none",
-            "&:hover": { bgcolor: "action.selected" }
-          }}
-        >
-          <Home color="primary" />
-        </IconButton>
-      </Box>
-
-      <Box
+      <Button
+        color="inherit" onClick={() => navigate(destination)}
+        startIcon={destination === "/home" ? <HomeOutlined /> : <ArrowBack />}
         sx={{
-          flexGrow: 1,
-          overflowY: "auto",
-          "&::-webkit-scrollbar": { width: "6px" },
-          "&::-webkit-scrollbar-thumb": {
-            backgroundColor: "action.disabled",
-            borderRadius: 2,
-          },
+          minHeight: 54, px: 1.5, fontWeight: 700, fontSize: 17, justifyContent: "flex-start",
+          flexShrink: 0, "& .MuiButton-startIcon > svg": { fontSize: 26 },
         }}
       >
+        {tableId ? "Mesas" : delivery ? "Delivery" : "Inicio"}
+      </Button>
+      {!horizontal && (
+        <Typography color="text.secondary" fontSize={12} letterSpacing={1.2} fontWeight={700}
+          sx={{ borderTop: 1, borderColor: "divider", mt: 1, px: 1.5, pt: 2.5, pb: 1.5 }}>
+          CATEGORÍAS
+        </Typography>
+      )}
       <Tabs
-        orientation="vertical"
-        value={selectedTab}
-        onChange={onTabChange}
-        variant="scrollable"
-        sx={{ height: "100%", "& .MuiTabs-indicator": { display: "none" } }}
+        orientation={horizontal ? "horizontal" : "vertical"}
+        aria-label="Categorías" value={selectedTab} onChange={onTabChange}
+        variant="scrollable" allowScrollButtonsMobile
+        sx={{
+          minHeight: horizontal ? 54 : 0, flex: 1, minWidth: 0,
+          "& .MuiTabs-indicator": { display: "none" },
+          "& .MuiTabs-list": { gap: 0.5 },
+        }}
       >
-        {categories.map((cat) => (
+        {categories.map((category) => (
           <Tab
-            key={cat.label}
-            icon={
-              (cat.icon && CATEGORY_ICONS[cat.icon]) ||
-              defaultIconMap[cat.label] ||
-              CATEGORY_ICONS.Restaurant
-            }
-            label={cat.label}
+            key={category.id ?? category.label} icon={categoryIcon(category)} iconPosition="start"
+            label={category.label}
             sx={{
-              alignItems: "center",
-              justifyContent: "center",
-              textTransform: "none",
-              minHeight: 92,
-              mb: 1,
-              borderRadius: 2,
-              border: "1px solid transparent",
-              transition: "background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out",
+              minHeight: horizontal ? 54 : "clamp(54px, 6.4vh, 72px)",
+              px: { xs: 1, lg: 1.5 }, py: 1, minWidth: 0, maxWidth: "none",
+              fontWeight: 600, fontSize: { xs: 14, lg: 16, xl: 17 },
+              textAlign: "left", textTransform: "none", justifyContent: "flex-start",
+              borderRadius: 1.5, color: "text.primary", overflowWrap: "anywhere",
+              "& .MuiTab-icon": { fontSize: { xs: 22, lg: 26 }, mr: { xs: 1, lg: 1.5 } },
+              "&:hover": { bgcolor: "action.hover" },
               "&.Mui-selected": {
-                bgcolor: (theme) => alpha(theme.palette.primary.main, 0.1),
-                borderColor: "primary.main",
-                color: "primary.main",
-                fontWeight: 700,
+                color: "text.primary", fontWeight: 750,
+                bgcolor: (theme) => alpha(theme.palette.primary.main, theme.palette.mode === "dark" ? 0.32 : 0.12),
+                "& .MuiTab-icon": { color: (theme) => theme.palette.mode === "dark" ? "primary.light" : "primary.dark" },
               },
+              "&.Mui-focusVisible": { outline: "2px solid", outlineOffset: -2, outlineColor: "primary.main" },
             }}
           />
         ))}
       </Tabs>
-      </Box>
     </Box>
   );
 };
 
 export default CategoryTabs;
-

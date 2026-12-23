@@ -48,6 +48,7 @@ export interface Product {
   id?: string;
   categoryId?: string;
   name: string;
+  imageUrl?: string;
   description?: string;
   requiresPreparation?: boolean;
   prices: ProductPrice[];

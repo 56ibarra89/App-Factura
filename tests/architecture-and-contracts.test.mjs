@@ -2143,3 +2143,41 @@ test("Mi cuenta conserva la sesión ante una contraseña incorrecta y renueva un
   assert.deepEqual(calls, ["/users/me", "/users/me", "/auth/refresh", "/users/me"]);
   assert.equal(token, "renovado");
 });
+
+test("Facturar suma presentaciones por producto y protege los pedidos que no se pueden vaciar", async () => {
+  const ts = await import("typescript");
+  const load = (file, imports = {}) => {
+    const exports = {};
+    const js = ts.transpileModule(fs.readFileSync(path.join(modulesRoot, file), "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    new Function("require", "exports", js)(() => imports, exports);
+    return exports;
+  };
+  const orders = load("orders/model/orderItemDomain.ts");
+  const { productQuantities, canClearDraft, sameCartProduct } = load("checkout/model/cartProducts.ts", orders);
+  const product = { id: "p1", name: "Suprema", categoryId: "pizza" };
+  const other = { id: "p2", name: "Suprema", categoryId: "combo" };
+  const line = { productId: "p1", categoryId: "pizza", name: "Suprema", quantity: 1 };
+  const otherLine = { ...line, productId: "p2", categoryId: "combo" };
+  const items = [
+    { ...line, size: "Grande", quantity: 2, giftQuantity: 1 },
+    { ...line, size: "Mediana", note: "Sin cebolla" },
+    { ...line, size: "Personal", extras: [{ name: "Jamón" }] },
+    otherLine,
+  ];
+  const totals = productQuantities([product, other], items);
+  assert.equal(totals.get(product), 4);
+  assert.equal(totals.get(other), 1);
+  assert.equal(sameCartProduct(line, otherLine), false);
+  assert.equal(sameCartProduct(line, { ...otherLine, productId: undefined }), false);
+  assert.equal(sameCartProduct(line, { ...line, productId: undefined }), true);
+  assert.equal(canClearDraft(items), true);
+  assert.equal(canClearDraft([]), false);
+  for (const protectedLine of [
+    { ...line, isSentToKitchen: true }, { ...line, certificateSerial: "001" },
+    { ...line, note: "Vale: 001" }, { name: "Abono subcuenta" }, { name: "Pago parcial" },
+  ]) {
+    assert.equal(canClearDraft([...items, protectedLine]), false);
+  }
+});

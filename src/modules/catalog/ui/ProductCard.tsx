@@ -1,98 +1,99 @@
-import type { FC } from "react";
-import Card from "@mui/material/Card";
-import CardContent from "@mui/material/CardContent";
-import Typography from "@mui/material/Typography";
-import Tooltip from "@mui/material/Tooltip";
-import IconButton from "@mui/material/IconButton";
-import Chip from "@mui/material/Chip";
-import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-import Inventory2Icon from "@mui/icons-material/Inventory2";
+import { useState } from "react";
+import { Box, Card, CardActionArea, Chip, IconButton, Popover, Typography, alpha } from "@mui/material";
+import Add from "@mui/icons-material/Add";
+import InfoOutlined from "@mui/icons-material/InfoOutlined";
+import type { Product } from "../model/catalog.types";
 
 interface ProductCardProps {
-  name: string;
-  price: number;
-  description?: string;
-  isCombo?: boolean;
+  product: Product;
+  quantity: number;
   onClick: () => void;
 }
 
-const ProductCard: FC<ProductCardProps> = ({
-  name,
-  price,
-  description,
-  isCombo,
-  onClick,
-}) => {
+export default function ProductCard({ product, quantity, onClick }: ProductCardProps) {
+  const { imageUrl, name, description, isCombo, prices, comboPrice } = product;
+  const [failedImage, setFailedImage] = useState<string>();
+  const [infoAnchor, setInfoAnchor] = useState<HTMLButtonElement | null>(null);
+  const showPhoto = imageUrl && failedImage !== imageUrl;
+  const price = isCombo ? comboPrice : prices.length ? Math.min(...prices.map((p) => p.price)) : undefined;
+  const from = !isCombo && prices.some((p) => p.price !== price);
+  const label = price == null ? "Sin precio" : (from ? "Desde " : "") + "C$" + price.toFixed(2);
+
   return (
-    <Card
-      onClick={onClick}
-      sx={{
-        width: 200,
-        height: 150,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        cursor: "pointer",
-        bgcolor: "background.paper",
-        borderRadius: 2,
-        border: "1px solid",
-        borderColor: isCombo ? "primary.main" : "divider",
-        boxShadow: "none",
-        position: "relative",
-        transition: "border-color 120ms ease-out, box-shadow 120ms ease-out, background-color 120ms ease-out",
-        "&:hover": {
-          bgcolor: "action.hover",
-          borderColor: "primary.main",
-          boxShadow: "0 2px 8px rgba(0, 0, 0, 0.08)",
-        },
-      }}
-    >
-      {isCombo && (
-        <Chip
-          icon={<Inventory2Icon sx={{ fontSize: "0.85rem !important", color: "#fff" }} />}
-          label="COMBO"
-          size="small"
-          sx={{
-            position: "absolute",
-            top: 6,
-            left: 6,
-            bgcolor: "primary.main",
-            color: "primary.contrastText",
-            fontWeight: "bold",
-            fontSize: "0.65rem",
-            height: 20,
-          }}
-        />
-      )}
-
+    <Card sx={{
+      position: "relative", display: "flex",
+      border: "2px solid", borderColor: quantity ? "primary.main" : "divider",
+      bgcolor: (theme) => quantity ? alpha(theme.palette.primary.main, 0.1) : "background.paper",
+      "&:hover": { borderColor: "primary.light" },
+    }}>
+      <CardActionArea
+        aria-label={`Agregar ${name}, ${label}, ${quantity} en el pedido`}
+        disabled={price == null} onClick={onClick}
+        sx={{
+          display: "flex", flexDirection: "column", alignItems: "stretch", justifyContent: "flex-start",
+          "&.Mui-focusVisible": { outline: "3px solid", outlineColor: "primary.main", outlineOffset: -3 },
+        }}
+      >
+        {showPhoto && (
+          <Box component="img" src={imageUrl} alt="" loading="lazy"
+            onError={() => setFailedImage(imageUrl)}
+            sx={{ display: "block", objectFit: "cover", width: "100%", height: "clamp(130px, 16vh, 186px)", flexGrow: 1 }} />
+        )}
+        <Box sx={{ display: "flex", gap: 0.5, position: "absolute", top: 9, left: 10 }}>
+          {quantity > 0 && (
+            <Chip label={quantity} color="primary"
+              sx={{ fontSize: 16, fontWeight: 800, height: 30, minWidth: 30, "& .MuiChip-label": { px: 1 } }} />
+          )}
+          {isCombo && (
+            <Chip label="COMBO" size="small"
+              sx={{ bgcolor: "background.paper", fontWeight: 800, fontSize: 11, border: 1, borderColor: "divider", height: 30 }} />
+          )}
+        </Box>
+        <Box sx={{
+          display: "flex", flexDirection: "column", gap: 0.75, px: 1.75, pb: 1.5,
+          pt: showPhoto ? 1.5 : 5.5, flexGrow: showPhoto ? 0 : 1,
+        }}>
+          <Typography component="span" fontWeight={750} sx={{
+            flex: 1, display: "flex", alignItems: "center", overflowWrap: "anywhere",
+            lineHeight: 1.18, letterSpacing: "-0.3px",
+            fontSize: showPhoto ? 18 : { xs: 19, lg: 21, xl: 23 },
+          }}>
+            {name}
+          </Typography>
+          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 0.5 }}>
+            <Typography component="span" sx={{ fontVariantNumeric: "tabular-nums", fontSize: from ? 15 : 17, fontWeight: 500 }}>
+              {label}
+            </Typography>
+            <Box component="span" sx={{
+              bgcolor: price == null ? "action.disabledBackground" : "primary.main", color: "primary.contrastText",
+              borderRadius: 1.25, display: "grid", placeItems: "center", width: 40, height: 40, flexShrink: 0,
+            }}>
+              <Add />
+            </Box>
+          </Box>
+        </Box>
+      </CardActionArea>
       {description && (
-        <Tooltip
-          title={description}
-          arrow
-          placement="top"
-          enterTouchDelay={0}
-          leaveTouchDelay={3000}
-        >
+        <>
           <IconButton
-            size="small"
-            sx={{ position: "absolute", top: 4, right: 4 }}
-            onClick={(e) => e.stopPropagation()}
+            aria-label={`Información de ${name}`} aria-expanded={!!infoAnchor}
+            onClick={(event) => setInfoAnchor(event.currentTarget)}
+            sx={{ position: "absolute", top: 3, right: 3, color: "text.primary",
+              bgcolor: (theme) => alpha(theme.palette.background.paper, 0.92),
+              "&:hover": { bgcolor: "background.paper" } }}
           >
-            <InfoOutlinedIcon fontSize="small" color="action" />
+            <InfoOutlined />
           </IconButton>
-        </Tooltip>
+          <Popover
+            open={!!infoAnchor} anchorEl={infoAnchor} onClose={() => setInfoAnchor(null)}
+            anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+            slotProps={{ paper: { sx: { p: 2, maxWidth: 320, overflowWrap: "anywhere" } } }}
+          >
+            <Typography fontWeight={700}>{name}</Typography>
+            <Typography color="text.secondary">{description}</Typography>
+          </Popover>
+        </>
       )}
-
-      <CardContent>
-        <Typography align="center" fontWeight="bold">
-          {name}
-        </Typography>
-        <Typography align="center" color="text.secondary">
-          C${price.toFixed(2)}
-        </Typography>
-      </CardContent>
     </Card>
   );
-};
-
-export default ProductCard;
+}

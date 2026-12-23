@@ -1,31 +1,41 @@
-
-import Box from "@mui/material/Box";
+import { Box, Typography } from "@mui/material";
 import ProductCard from "./ProductCard";
 import type { Product } from "../model/catalog.types";
 
 interface ProductGridProps {
+  title: string;
   products: Product[];
+  quantities: ReadonlyMap<Product, number>;
   onProductClick: (product: Product) => void;
 }
 
-const ProductGrid = ({ products, onProductClick }: ProductGridProps) => {
+export default function ProductGrid({ title, products, quantities, onProductClick }: ProductGridProps) {
+  const hasPhotos = products.some((product) => product.imageUrl);
   return (
-    <Box flex={1} p={3} sx={{ maxHeight: "100%", overflowY: "auto" }}>
-      <Box display="flex" flexWrap="wrap" gap={2}>
-        {products.map((item) => (
-          <ProductCard
-            key={item.name}
-            name={item.name}
-            price={item.isCombo ? item.comboPrice || 0 : item.prices?.[0]?.price || 0}
-            description={item.description}
-            isCombo={item.isCombo}
-            onClick={() => onProductClick(item)}
-          />
-        ))}
+    <Box component="section" aria-label="Productos"
+      sx={{ display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0, flex: 1,
+        "@media (max-width: 669px)": { minHeight: 280 },
+      }}>
+      <Typography component="h1" fontWeight={800}
+        sx={{ px: { xs: 1.5, lg: 2.5 }, py: { xs: 1.5, lg: 2.5 }, fontSize: { xs: 22, lg: 28, xl: 32 }, lineHeight: 1.3 }}>
+        {title}
+      </Typography>
+      <Box key={title} sx={{ overflowY: "auto", px: { xs: 1.5, lg: 2.5 }, pb: 2 }}>
+        <Box sx={{
+          display: "grid", gap: { xs: 1.25, lg: 2 },
+          gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, clamp(182px, 14vw, 195px)), 1fr))",
+          gridAutoRows: hasPhotos ? "minmax(246px, 1fr)" : "minmax(164px, 1fr)",
+        }}>
+          {products.map((product) => (
+            <ProductCard
+              key={product.id ?? product.name}
+              product={product}
+              quantity={quantities.get(product) ?? 0}
+              onClick={() => onProductClick(product)}
+            />
+          ))}
+        </Box>
       </Box>
     </Box>
   );
-};
-
-export default ProductGrid;
-
+}
