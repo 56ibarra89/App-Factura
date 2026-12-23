@@ -1,6 +1,8 @@
 
 import { DataGrid, GridColDef } from "@mui/x-data-grid";
-import { Paper, IconButton, Typography, Box, Chip } from "@mui/material";
+import { Paper, IconButton, Typography, Box, Chip, Button } from "@mui/material";
+import AddAPhotoOutlined from "@mui/icons-material/AddAPhotoOutlined";
+import PhotoOutlined from "@mui/icons-material/PhotoOutlined";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import type { Category, Product } from "../../model/catalog.types";
@@ -10,18 +12,20 @@ import React from 'react';
 
 interface ProductsTableProps {
   categories: Category[];
+  onManagePhoto?: (product: Product) => void;
   onEdit: (product: Product, category: string) => void;
   onDelete: (name: string, category: string) => void;
 }
 
 const ProductsTable: React.FC<ProductsTableProps> = ({
   categories,
+  onManagePhoto,
   onEdit,
   onDelete,
 }) => {
   const rows = categories.flatMap((cat, iCat) =>
     cat.items.map((product, iProd) => ({
-      id: `${iCat}-${iProd}`,
+      id: product.id ?? `${iCat}-${iProd}`,
       name: product.name,
       description: product.description || "",
       category: cat.label,
@@ -101,6 +105,37 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
       ),
     },
   ];
+
+  if (onManagePhoto) {
+    columns.splice(1, 0, {
+      field: "photo",
+      headerName: "Foto",
+      width: 124,
+      sortable: false,
+      filterable: false,
+      disableColumnMenu: true,
+      renderCell: ({ row, hasFocus }) => {
+        const product: Product = row.rawProduct;
+        const hasPhoto = Boolean(product.photoVersion);
+        return (
+          <Button
+            size="small"
+            tabIndex={hasFocus ? 0 : -1}
+            disabled={!product.id}
+            aria-label={(hasPhoto ? "Administrar foto de " : "Agregar foto a ") + product.name}
+            color={hasPhoto ? "primary" : "inherit"}
+            startIcon={hasPhoto ? <PhotoOutlined /> : <AddAPhotoOutlined />}
+            onClick={(event) => {
+              event.stopPropagation();
+              onManagePhoto(product);
+            }}
+          >
+            {hasPhoto ? "Ver foto" : "Agregar"}
+          </Button>
+        );
+      },
+    });
+  }
 
   return (
     <>

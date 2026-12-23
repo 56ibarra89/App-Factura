@@ -54,6 +54,19 @@ export function formatServerHostLabel(rawBaseUrl: string): string {
   }
 }
 
+export function isLocalServerUrl(baseUrl: string): boolean {
+  try {
+    const { hostname: host, protocol } = new URL(baseUrl);
+    if (protocol !== "http:" && protocol !== "https:") return false;
+    return /^(?:10|127|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.[\d.]+$/.test(host)
+      || /^\[(?:fc|fd|fe[89ab])/i.test(host)
+      || host === "[::1]"
+      || /^(?:[^.:]+|.+\.(?:local|lan|home\.arpa))$/.test(host);
+  } catch {
+    return false;
+  }
+}
+
 export function describeServerConnection(
   baseUrl: string,
   identity: ServerIdentityInfo | null,
@@ -66,10 +79,7 @@ export function describeServerConnection(
     return { label: "Servidor sin configurar", color: "warning" };
   }
   const cloud = host.endsWith(".herokuapp.com");
-  const local = /^(?:10\.|127\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)\d/.test(host)
-    || /^\[(?:fc|fd|fe[89ab])/i.test(host)
-    || host === "[::1]"
-    || /^(?:[^.:]+|.+\.(?:local|lan|home\.arpa))$/.test(host);
+  const local = isLocalServerUrl(baseUrl);
 
   if (reachable === null) return { label: "Verificando conexión…", color: "info" };
   if (!reachable) {

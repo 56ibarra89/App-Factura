@@ -3,6 +3,7 @@ import { Box, Card, CardActionArea, Chip, IconButton, Popover, Typography, alpha
 import Add from "@mui/icons-material/Add";
 import InfoOutlined from "@mui/icons-material/InfoOutlined";
 import type { Product } from "../model/catalog.types";
+import { useProductPhoto } from "../hooks/useProductPhoto";
 
 interface ProductCardProps {
   product: Product;
@@ -11,7 +12,8 @@ interface ProductCardProps {
 }
 
 export default function ProductCard({ product, quantity, onClick }: ProductCardProps) {
-  const { imageUrl, name, description, isCombo, prices, comboPrice } = product;
+  const { name, description, isCombo, prices, comboPrice } = product;
+  const { imageUrl } = useProductPhoto(product);
   const [failedImage, setFailedImage] = useState<string>();
   const [infoAnchor, setInfoAnchor] = useState<HTMLButtonElement | null>(null);
   const showPhoto = imageUrl && failedImage !== imageUrl;

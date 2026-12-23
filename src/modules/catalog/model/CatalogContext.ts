@@ -3,6 +3,7 @@ import type { Category, ExtraIngredientDef, Product } from "./catalog.types";
 
 export interface CatalogContextValue {
   categories: Category[];
+  setPhotoVersion(productId: string, version?: string): void;
   addProduct(category: string, product: Product): Promise<void>;
   updateProduct(
     category: string,

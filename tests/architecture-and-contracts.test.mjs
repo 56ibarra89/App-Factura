@@ -1517,15 +1517,71 @@ test("RD-04: el catálogo compacto reconstruye extras activos por producto y tam
     id: "pizzas",
     extras,
     items: [
-      { name: "Grande", prices: [{ size: "grande", price: 120 }] },
+      { name: "Grande", photoVersion: "foto-1", prices: [{ size: "grande", price: 120 }] },
       { name: "Mediana", prices: [{ size: "Mediana", price: 90 }] },
       { name: "Sin extras explícitos", extras: [], prices: [{ size: "grande", price: 120 }] },
     ],
   }]);
   assert.deepEqual(category.extras, extras);
+  assert.equal(category.items[0].photoVersion, "foto-1");
+  assert.equal(category.items[1].photoVersion, undefined);
   assert.deepEqual(category.items[0].extras, [{ ...extras[0], prices: [extras[0].prices[0]] }]);
   assert.deepEqual(category.items[1].extras, [{ ...extras[0], prices: [extras[0].prices[1]] }]);
   assert.deepEqual(category.items[2].extras, []);
+});
+
+test("Fotos de productos: la carga usa multipart y la lectura requiere una respuesta WebP local", async () => {
+  const ts = await import("typescript");
+  function load(file, deps = {}) {
+    const exports = {};
+    const compiled = ts.transpileModule(fs.readFileSync(file, "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    });
+    new Function("require", "exports", compiled.outputText)(() => deps, exports);
+    return exports;
+  }
+  const { isLocalServerUrl } = load(path.join(sharedRoot, "api/serverIdentity.ts"));
+  const { validatePhoto } = load(path.join(modulesRoot, "catalog/model/productPhoto.ts"));
+  const photo = new File(["imagen"], "foto.png", { type: "image/png" });
+  assert.equal(validatePhoto(photo), undefined);
+  assert.ok(validatePhoto({ type: "image/jpeg", size: 10 * 1024 * 1024 + 1 }));
+  assert.ok(validatePhoto({ type: "image/svg+xml", size: 128 }));
+  assert.ok(validatePhoto({ type: "image/png", size: 0 }));
+
+  let baseUrl = "http://192.168.1.20:3000";
+  let type = "image/webp";
+  const requests = [];
+  const { productPhotoGateway: gateway } = load(path.join(modulesRoot, "catalog/api/productPhotoGateway.ts"), {
+    getApiBaseUrl: () => baseUrl,
+    isLocalServerUrl,
+    apiClient: async (url, options) => {
+      requests.push({ url, ...options });
+      return options.validateResponse?.({ version: "v2" });
+    },
+    authorizedFetch: async (url, options) => {
+      requests.push({ url, ...options });
+      return new Response(new Blob(["webp"], { type }));
+    },
+  });
+  const { signal } = new AbortController();
+  assert.equal(await gateway.upload("p1", photo), "v2");
+  assert.equal(requests[0].url, "/products/p1/photo");
+  assert.equal(requests[0].method, "PUT");
+  assert.deepEqual([...requests[0].body.keys()], ["file"]);
+  assert.equal(requests[0].body.get("file").name, photo.name);
+  assert.throws(() => requests[0].validateResponse({ version: "" }));
+  assert.equal((await gateway.read("p1", signal)).type, "image/webp");
+  assert.equal(requests[1].signal, signal);
+  assert.ok(!requests[1].trackUserActivity);
+  await gateway.remove("p1");
+  assert.equal(requests[2].method, "DELETE");
+  type = "text/html";
+  await assert.rejects(gateway.read("p1", signal));
+  baseUrl = "https://ejemplo.herokuapp.com";
+  assert.throws(() => gateway.upload("p1", photo));
+  await assert.rejects(gateway.remove("p1"));
+  await assert.rejects(gateway.read("p1", signal));
+  assert.equal(requests.length, 4);
 });
 
 test("RD-05: la respuesta tardía y la sesión anterior no cambian los precios en pantalla", async () => {

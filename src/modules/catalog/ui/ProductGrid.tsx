@@ -10,7 +10,7 @@ interface ProductGridProps {
 }
 
 export default function ProductGrid({ title, products, quantities, onProductClick }: ProductGridProps) {
-  const hasPhotos = products.some((product) => product.imageUrl);
+  const hasPhotos = products.some((product) => product.photoVersion || product.imageUrl);
   return (
     <Box component="section" aria-label="Productos"
       sx={{ display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0, flex: 1,

@@ -199,6 +199,17 @@ export const CatalogProvider = ({
     [gateway, loadCategories],
   );
 
+  const setPhotoVersion = useCallback((productId: string, photoVersion?: string) => {
+    if (!canRead || accessTokenStore.getSessionRevision() !== sessionRevision) return;
+    setCategories((current) => current.map((category) => ({
+      ...category,
+      items: category.items.map((item) =>
+        item.id === productId ? { ...item, photoVersion } : item),
+    })));
+    // Cancela cualquier lectura anterior sin depender de la red para mostrar el cambio.
+    void loadCategories();
+  }, [canRead, sessionRevision, loadCategories]);
+
   const contextValue = useMemo(
     () => ({
       categories,
@@ -211,6 +222,7 @@ export const CatalogProvider = ({
       saveCategoryExtra,
       deleteCategoryExtra,
       refreshCategories: loadCategories,
+      setPhotoVersion,
     }),
     [
       categories,
@@ -222,6 +234,7 @@ export const CatalogProvider = ({
       deleteCategory,
       saveCategoryExtra,
       deleteCategoryExtra,
+      setPhotoVersion,
       loadCategories,
     ],
   );

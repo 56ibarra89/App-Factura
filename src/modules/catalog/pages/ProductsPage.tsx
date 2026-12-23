@@ -12,6 +12,8 @@ import { useState, useRef } from "react";
 import { useCatalog } from "../hooks/useCatalog";
 import type { Product } from "../model/catalog.types";
 import ProductsTable from "../ui/admin/ProductsTable";
+import ProductPhotoDialog from "../ui/admin/ProductPhotoDialog";
+import { getApiBaseUrl, isLocalServerUrl } from "../../../shared/api";
 import ProductFormDialog from "../ui/admin/ProductFormDialog";
 import ComboFormDialog from "../ui/admin/ComboFormDialog";
 import CategoryManagerDialog from "../ui/admin/CategoryManagerDialog";
@@ -23,8 +25,11 @@ import { logService } from "../../audit";
 import { LOGIN_COLORS } from "../../../shared/theme";
 
 const ProductsPage = () => {
-  const { categories, addProduct, updateProduct, deleteProduct } = useCatalog();
+  const { categories, addProduct, updateProduct, deleteProduct } = useCatalog({ refreshOnOpen: true });
   const { username, role, hasPermission } = useAuth();
+  const [photoProduct, setPhotoProduct] = useState<Product | null>(null);
+  const canManagePhotos = role === "admin" && hasPermission(PERMISSIONS.PRODUCTS_MANAGE)
+    && isLocalServerUrl(getApiBaseUrl());
   const canManageOperationalSettings =
     role === "admin" && hasPermission(PERMISSIONS.SETTINGS_MANAGE);
   const addButtonRef = useRef<HTMLButtonElement>(null);
@@ -253,10 +258,23 @@ const ProductsPage = () => {
       <Paper elevation={0} sx={{ width: "100%", mb: 3, p: 2, borderRadius: 2, boxShadow: "none", border: "1px solid", borderColor: "divider" }}>
         <ProductsTable
           categories={categories}
+          onManagePhoto={canManagePhotos ? setPhotoProduct : undefined}
           onEdit={handleEdit}
           onDelete={handleDeleteClick}
         />
       </Paper>
+
+      {canManagePhotos && photoProduct?.id && (
+        <ProductPhotoDialog
+          key={photoProduct.id}
+          product={{ ...photoProduct, id: photoProduct.id }}
+          onClose={() => setPhotoProduct(null)}
+          onSaved={(message) => {
+            setPhotoProduct(null);
+            setSnackbar({ open: true, severity: "success", message });
+          }}
+        />
+      )}
 
       <ProductFormDialog
         open={showForm}

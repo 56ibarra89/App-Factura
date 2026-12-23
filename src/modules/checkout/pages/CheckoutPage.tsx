@@ -37,7 +37,7 @@ interface BillingLocationState {
 }
 
 const CheckoutPage = () => {
-  const { categories } = useCatalog();
+  const { categories } = useCatalog({ refreshOnOpen: true });
   const { username, role, hasPermission } = useAuth();
   const canOpenExistingOrder = hasPermission(PERMISSIONS.ORDERS_READ);
   const navigate = useNavigate();

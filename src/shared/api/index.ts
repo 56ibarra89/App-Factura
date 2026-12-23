@@ -22,6 +22,7 @@ export {
   describeServerConnection,
   describeServerOperationalMode,
   formatServerHostLabel,
+  isLocalServerUrl,
   probeServerIdentity,
 } from "./serverIdentity";
 export type {
