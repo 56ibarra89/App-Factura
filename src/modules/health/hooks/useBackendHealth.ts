@@ -21,7 +21,9 @@ export const useBackendHealth = (
   const [isChecking, setIsChecking] = useState<boolean>(false);
   const isMountedRef = useRef<boolean>(true);
 
-  const checkHealth = useCallback(async (): Promise<boolean> => {
+  const pendingCheck = useRef<Promise<boolean> | null>(null);
+
+  const runCheck = useCallback(async (): Promise<boolean> => {
     setIsChecking(true);
     const isOk = await checkBackendHealthApi(timeoutMs);
 
@@ -47,6 +49,14 @@ export const useBackendHealth = (
     return isOk;
   }, [timeoutMs]);
 
+  const checkHealth = useCallback(() => {
+    // El montaje doble en desarrollo y el botón de reintento comparten la consulta.
+    pendingCheck.current ??= runCheck().finally(() => {
+      pendingCheck.current = null;
+    });
+    return pendingCheck.current;
+  }, [runCheck]);
+
   useEffect(() => {
     isMountedRef.current = true;
     checkHealth();
@@ -57,14 +67,14 @@ export const useBackendHealth = (
   }, [checkHealth]);
 
   useEffect(() => {
-    if (state.status !== "disconnected") return;
+    if (state.status !== "disconnected" || isChecking) return;
 
-    const timer = setInterval(() => {
+    const timer = setTimeout(() => {
       checkHealth();
     }, retryIntervalMs);
 
-    return () => clearInterval(timer);
-  }, [state.status, retryIntervalMs, checkHealth]);
+    return () => clearTimeout(timer);
+  }, [state.status, state.retryCount, isChecking, retryIntervalMs, checkHealth]);
 
   return {
     ...state,

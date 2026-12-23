@@ -38,6 +38,12 @@ class ErrorBoundary extends Component<Props, State> {
 
   public render() {
     if (this.state.hasError) {
+      const error = this.state.error;
+      const reference = import.meta.env.DEV && error
+        ? error.message?.startsWith("Failed to fetch dynamically imported module")
+          ? "Carga de módulo"
+          : error.stack?.match(/\/src\/(?:[\w-]+\/)*([\w.-]+\.[jt]sx?:\d+:\d+)/)?.[1] ?? error.name
+        : null;
       return (
         <Box
           sx={{
@@ -70,22 +76,11 @@ class ErrorBoundary extends Component<Props, State> {
               Se produjo un error inesperado. Reinicia la aplicación para continuar.
             </Typography>
 
-            <Box
-              sx={{
-                bgcolor: "action.hover",
-                p: 2,
-                borderRadius: 2,
-                mb: 4,
-                textAlign: "left",
-                border: "1px solid",
-                borderColor: "grey.200",
-                display: 'none' // Oculto por defecto para el usuario final (confidencialidad)
-              }}
-            >
-              <Typography variant="caption" sx={{ fontFamily: "monospace", color: "error.main" }}>
-                {this.state.error?.message}
+            {reference && (
+              <Typography variant="caption" display="block" sx={{ mb: 2 }}>
+                Referencia de desarrollo · {reference}
               </Typography>
-            </Box>
+            )}
 
             <Button
               variant="contained"

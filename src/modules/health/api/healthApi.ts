@@ -20,13 +20,12 @@ export const checkBackendHealthApi = async (
         Accept: "application/json, text/plain, */*",
       },
     });
-    clearTimeout(timeoutId);
     if (!response.ok) {
       return false;
     }
     const contentType = response.headers?.get?.("content-type") ?? "";
     if (contentType.includes("application/json")) {
-      const payload = (await response.json().catch(() => null)) as
+      const payload = (await response.json()) as
         | { status?: string; database?: string }
         | null;
       if (payload && payload.status && payload.status !== "ok") {
@@ -35,7 +34,8 @@ export const checkBackendHealthApi = async (
     }
     return true;
   } catch {
-    clearTimeout(timeoutId);
     return false;
+  } finally {
+    clearTimeout(timeoutId);
   }
 };

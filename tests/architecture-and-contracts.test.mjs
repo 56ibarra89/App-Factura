@@ -2098,6 +2098,34 @@ test("Entrega 5: transición guiada de servidor verifica modo operativo, reinici
   assert.doesNotMatch(apiClientContent, /saveServer/);
 });
 
+test("Arranque: el límite de espera incluye la lectura de la respuesta de /health/ready", async () => {
+  const ts = await import("typescript");
+  const source = fs.readFileSync(path.join(modulesRoot, "health/api/healthApi.ts"), "utf8");
+  const exports = {};
+  const api = { getApiBaseUrl: () => "http://localhost:3000" };
+  let body = () => Promise.resolve({ status: "ok" });
+  const fetchHealth = async (_url, { signal }) => ({
+    ok: true,
+    headers: new Headers({ "content-type": "application/json" }),
+    json: () => body(signal),
+  });
+  new Function("require", "exports", "fetch", ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText)(() => api, exports, fetchHealth);
+
+  assert.equal(await exports.checkBackendHealthApi(), true);
+  body = () => Promise.reject(new SyntaxError("Respuesta incompleta"));
+  assert.equal(await exports.checkBackendHealthApi(), false);
+  body = (signal) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve({ status: "ok" }), 100);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }, { once: true });
+  });
+  assert.equal(await exports.checkBackendHealthApi(5), false);
+});
+
 test("Mi cuenta conserva la sesión ante una contraseña incorrecta y renueva un token vencido", async () => {
   const ts = await import("typescript");
   const calls = [];

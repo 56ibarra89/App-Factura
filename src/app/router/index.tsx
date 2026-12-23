@@ -7,7 +7,26 @@ import { CajaProvider } from "../../modules/cash-register";
 import { PERMISSIONS } from "../../modules/auth";
 import { ADMIN_PANEL_PERMISSIONS } from "../navigation/adminPermissions";
 
-const Login = lazy(() => import("../../modules/auth/pages/LoginPage"));
+const Login = lazy(async () => {
+  try {
+    return await import("../../modules/auth/pages/LoginPage");
+  } catch (error) {
+    // Chromium conserva el fallo del import en el documento actual.
+    // Solo recuperamos la primera navegación al login, nunca una recarga.
+    const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    if (
+      navigation?.type === "navigate" &&
+      (!location.hash || location.hash === "#/") &&
+      error instanceof TypeError &&
+      error.message.startsWith("Failed to fetch dynamically imported module")
+    ) {
+      console.warn("No se pudo cargar el inicio de sesión. Reintentando una vez.");
+      window.location.reload();
+      return { default: RouteFallback };
+    }
+    throw error;
+  }
+});
 const Home = lazy(() => import("../pages/HomePage"));
 const Facturacion = lazy(
   () => import("../../modules/checkout/pages/CheckoutPage"),
