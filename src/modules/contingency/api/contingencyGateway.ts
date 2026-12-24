@@ -1,6 +1,8 @@
 import { apiClient } from "../../../shared/api";
 import { deviceGateway, type PrinterConfig } from "../../devices";
 import type {
+  ActivateHerokuPayload,
+  ContingencyReadinessReport,
   CutoverVerificationReport,
   LocalPrinterVerificationItem,
   PullFromHerokuResult,
@@ -46,10 +48,49 @@ function validateCutoverReport(raw: unknown): CutoverVerificationReport {
   return raw as CutoverVerificationReport;
 }
 
+function validateReadinessReport(raw: unknown): ContingencyReadinessReport {
+  const report = raw as ContingencyReadinessReport | null;
+  if (
+    !report ||
+    !Array.isArray(report.blockingIssues) ||
+    !Array.isArray(report.billingAndConfig?.safeContingencyCorrelativos)
+  ) {
+    throw new Error("Respuesta inválida de preparación de la nube.");
+  }
+  return report;
+}
+
 export const contingencyGateway = {
   getAuthorityStatus(): Promise<WriteAuthoritySnapshot> {
     return apiClient("/contingency/status", {
       trackUserActivity: false,
+      validateResponse: validateAuthoritySnapshot,
+    });
+  },
+
+  getReadiness(): Promise<ContingencyReadinessReport> {
+    return apiClient("/contingency/readiness", {
+      trackUserActivity: false,
+      validateResponse: validateReadinessReport,
+    });
+  },
+
+  activateHeroku(
+    payload: ActivateHerokuPayload,
+  ): Promise<WriteAuthoritySnapshot> {
+    return apiClient("/contingency/activate-heroku", {
+      method: "POST",
+      trackUserActivity: true,
+      body: JSON.stringify(payload),
+      validateResponse: validateAuthoritySnapshot,
+    });
+  },
+
+  confirmLocalAuthority(reason: string): Promise<WriteAuthoritySnapshot> {
+    return apiClient("/contingency/confirm-local-authority", {
+      method: "POST",
+      trackUserActivity: true,
+      body: JSON.stringify({ reason, attestedHerokuNotInContingency: true }),
       validateResponse: validateAuthoritySnapshot,
     });
   },

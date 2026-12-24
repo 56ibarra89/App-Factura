@@ -159,7 +159,7 @@ export function describeServerOperationalMode(
         shortLabel: "Bloqueo Preventivo",
         severity: "warning",
         description:
-          "El servidor local reinició sin acceso a internet para comprobar si Heroku asumió contingencia. Requiere confirmación del responsable.",
+          "El servidor local arrancó sin internet y no pudo comprobar si la nube está operando. Lo comprueba solo al volver la conexión, o un responsable puede confirmarlo.",
         cashierWritesAllowed: false,
       };
     default:

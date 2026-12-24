@@ -2270,3 +2270,71 @@ test("Facturar suma presentaciones por producto y protege los pedidos que no se 
     assert.equal(canClearDraft([...items, protectedLine]), false);
   }
 });
+
+test("contingency offers the missing authority actions and only sends complete activations", async () => {
+  const { default: ts } = await import("typescript");
+  const source = fs.readFileSync(
+    path.join(modulesRoot, "contingency/model/cloudActivationDomain.ts"),
+    "utf8",
+  );
+  const domain = {};
+  new Function(
+    "exports",
+    ts.transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText,
+  )(domain);
+  const { buildActivateHerokuPayload, resolvePendingAuthorityAction } = domain;
+
+  const actionFor = (nodeRole, operationalMode) =>
+    resolvePendingAuthorityAction({ nodeRole, operationalMode });
+  assert.equal(actionFor("sender", "uncertain_blocked"), "confirm_local");
+  assert.equal(actionFor("receiver", "read_only_query"), "activate_heroku");
+  assert.equal(actionFor("sender", "local"), null);
+  assert.equal(actionFor("sender", "recovery"), null);
+  assert.equal(actionFor("receiver", "contingency"), null);
+  assert.equal(resolvePendingAuthorityAction(null), null);
+
+  const form = {
+    ...domain.EMPTY_CLOUD_ACTIVATION_FORM,
+    reason: " Equipo dañado ",
+    localPoweredOff: true,
+  };
+  assert.equal(buildActivateHerokuPayload(domain.EMPTY_CLOUD_ACTIVATION_FORM), null);
+  assert.equal(buildActivateHerokuPayload({ ...form, localPoweredOff: false }), null);
+  assert.equal(buildActivateHerokuPayload({ ...form, reason: " " }), null);
+  assert.equal(buildActivateHerokuPayload({ ...form, allowBilling: true }), null);
+  assert.equal(
+    buildActivateHerokuPayload({
+      ...form,
+      isolationMethod: "API_FENCED_VERIFIED",
+      fenceToken: "corto",
+    }),
+    null,
+  );
+
+  assert.deepEqual(buildActivateHerokuPayload(form), {
+    incidentReason: "Equipo dañado",
+    isolationMethod: "PHYSICAL_POWER_OFF_ATTESTED",
+    attestedLocalPoweredOffOrServiceDisabled: true,
+    allowedOperations: {
+      orders: true,
+      kitchen: true,
+      cash: true,
+      payments: false,
+      invoicing: false,
+      cancellations: false,
+    },
+  });
+  const billing = buildActivateHerokuPayload({
+    ...form,
+    allowBilling: true,
+    correlativoId: "rango-emergencia",
+  });
+  assert.equal(billing.contingencyCorrelativoId, "rango-emergencia");
+  assert.equal(billing.allowedOperations.payments, true);
+  assert.equal(billing.allowedOperations.invoicing, true);
+});

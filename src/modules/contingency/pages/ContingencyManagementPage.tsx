@@ -4,6 +4,7 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Dialog,
@@ -12,6 +13,7 @@ import {
   DialogTitle,
   Divider,
   FormControl,
+  FormControlLabel,
   InputLabel,
   MenuItem,
   Paper,
@@ -28,6 +30,7 @@ import {
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import CloudDownloadIcon from "@mui/icons-material/CloudDownload";
+import CloudSyncIcon from "@mui/icons-material/CloudSync";
 import FactCheckIcon from "@mui/icons-material/FactCheck";
 import LockOpenIcon from "@mui/icons-material/LockOpen";
 import LockPersonIcon from "@mui/icons-material/LockPerson";
@@ -47,6 +50,7 @@ import { PageHeader } from "../../../shared/ui";
 import { useCaja } from "../../cash-register";
 import { checkBackendHealthApi } from "../../health";
 import { contingencyGateway } from "../api/contingencyGateway";
+import { resolvePendingAuthorityAction } from "../model/cloudActivationDomain";
 import type {
   CutoverVerificationReport,
   LocalPrinterVerificationItem,
@@ -56,6 +60,7 @@ import type {
   ReconciliationResolutionAction,
   WriteAuthoritySnapshot,
 } from "../model/contingency.types";
+import { ActivateCloudDialog } from "../ui/ActivateCloudDialog";
 import { GuidedServerSwitchDialog } from "../ui/GuidedServerSwitchDialog";
 
 export default function ContingencyManagementPage() {
@@ -96,9 +101,11 @@ export default function ContingencyManagementPage() {
 
   // Diálogo de acción crítica de autoridad (cierre Heroku / reapertura Local)
   const [confirmMode, setConfirmMode] = useState<
-    "close_heroku" | "reopen_local" | "fence_local" | null
+    "close_heroku" | "reopen_local" | "fence_local" | "confirm_local" | null
   >(null);
   const [confirmReason, setConfirmReason] = useState("");
+  const [cloudNotOperating, setCloudNotOperating] = useState(false);
+  const [activateDialogOpen, setActivateDialogOpen] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -195,6 +202,7 @@ export default function ContingencyManagementPage() {
 
   const handleExecuteAuthorityAction = async () => {
     if (!confirmMode || !confirmReason.trim()) return;
+    if (confirmMode === "confirm_local" && !cloudNotOperating) return;
     setActionBusy(true);
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -220,9 +228,13 @@ export default function ContingencyManagementPage() {
             res.snapshot.fenceToken ?? "N/A"
           }.`,
         );
+      } else if (confirmMode === "confirm_local") {
+        await contingencyGateway.confirmLocalAuthority(confirmReason.trim());
+        setSuccessMessage("Servidor local habilitado. Ya puedes usar la caja.");
       }
       setConfirmMode(null);
       setConfirmReason("");
+      setCloudNotOperating(false);
       await loadAll();
     } catch (err) {
       setErrorMessage(
@@ -241,6 +253,7 @@ export default function ContingencyManagementPage() {
   );
   const connection = describeServerConnection(baseUrl, identity, reachable);
   const isReceiverNode = authority?.nodeRole === "receiver";
+  const pendingAction = resolvePendingAuthorityAction(authority);
   const isLocalRecovery =
     !isReceiverNode &&
     (authority?.operationalMode === "recovery" ||
@@ -388,6 +401,30 @@ export default function ContingencyManagementPage() {
                   disabled={actionBusy}
                 >
                   Aislar servidor local
+                </Button>
+              )}
+
+              {pendingAction === "confirm_local" && (
+                <Button
+                  variant="contained"
+                  color="warning"
+                  startIcon={<LockOpenIcon />}
+                  onClick={() => setConfirmMode("confirm_local")}
+                  disabled={actionBusy}
+                >
+                  Habilitar servidor local
+                </Button>
+              )}
+
+              {pendingAction === "activate_heroku" && (
+                <Button
+                  variant="contained"
+                  color="warning"
+                  startIcon={<CloudSyncIcon />}
+                  onClick={() => setActivateDialogOpen(true)}
+                  disabled={actionBusy}
+                >
+                  Activar la nube
                 </Button>
               )}
 
@@ -878,7 +915,11 @@ export default function ContingencyManagementPage() {
       {/* Diálogo de confirmación de transición de autoridad */}
       <Dialog
         open={Boolean(confirmMode)}
-        onClose={() => !actionBusy && setConfirmMode(null)}
+        onClose={() => {
+          if (actionBusy) return;
+          setConfirmMode(null);
+          setCloudNotOperating(false);
+        }}
         fullWidth
         maxWidth="sm"
       >
@@ -887,7 +928,9 @@ export default function ContingencyManagementPage() {
             ? "Cerrar período de contingencia en Heroku"
             : confirmMode === "reopen_local"
               ? "Autorizar reapertura del servidor local"
-              : "Aislar servidor local para contingencia"}
+              : confirmMode === "confirm_local"
+                ? "Habilitar el servidor local sin internet"
+                : "Aislar servidor local para contingencia"}
         </DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2}>
@@ -896,7 +939,9 @@ export default function ContingencyManagementPage() {
                 ? "Heroku drenará las peticiones en vuelo y volverá a modo Consulta Remota (solo lectura). Pausa las cajas antes de confirmar."
                 : confirmMode === "reopen_local"
                   ? "Se eliminará el bloqueo local en disco, se abrirá una nueva generación de autoridad local y se reanudará el envío hacia Heroku."
-                  : "El servidor local drenará escrituras en curso, guardará un bloqueo en disco y rechazará nuevas operaciones de caja."}
+                  : confirmMode === "confirm_local"
+                    ? "El servidor arrancó sin internet y no pudo comprobar si la nube está operando. Si alguien la activó, no continúes: habría dos cajas separadas."
+                    : "El servidor local drenará escrituras en curso, guardará un bloqueo en disco y rechazará nuevas operaciones de caja."}
             </Alert>
             <TextField
               fullWidth
@@ -906,22 +951,59 @@ export default function ContingencyManagementPage() {
               value={confirmReason}
               onChange={(e) => setConfirmReason(e.target.value)}
             />
+            {confirmMode === "confirm_local" && (
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={cloudNotOperating}
+                    onChange={(_event, checked) =>
+                      setCloudNotOperating(checked)
+                    }
+                  />
+                }
+                label="Confirmo que nadie activó la nube ni está cobrando en ella"
+              />
+            )}
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setConfirmMode(null)} disabled={actionBusy}>
+          <Button
+            onClick={() => {
+              setConfirmMode(null);
+              setCloudNotOperating(false);
+            }}
+            disabled={actionBusy}
+          >
             Cancelar
           </Button>
           <Button
             variant="contained"
             color={confirmMode === "reopen_local" ? "success" : "warning"}
-            disabled={actionBusy || !confirmReason.trim()}
+            disabled={
+              actionBusy ||
+              !confirmReason.trim() ||
+              (confirmMode === "confirm_local" && !cloudNotOperating)
+            }
             onClick={() => void handleExecuteAuthorityAction()}
           >
             Confirmar
           </Button>
         </DialogActions>
       </Dialog>
+
+      <ActivateCloudDialog
+        open={activateDialogOpen}
+        featureEnabled={authority?.contingencyFeatureEnabled === true}
+        onClose={() => setActivateDialogOpen(false)}
+        onActivated={() => {
+          setActivateDialogOpen(false);
+          setErrorMessage(null);
+          setSuccessMessage(
+            "La nube está operando por emergencia. No enciendas la caja local hasta cerrar este período.",
+          );
+          void loadAll();
+        }}
+      />
 
       <GuidedServerSwitchDialog
         open={switchDialogOpen}
