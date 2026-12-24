@@ -1,6 +1,7 @@
 import type {
   ActivateHerokuPayload,
   CloudActivationForm,
+  UncertainEntity,
   WriteAuthoritySnapshot,
 } from "./contingency.types";
 
@@ -30,6 +31,28 @@ export function resolvePendingAuthorityAction(
     return "confirm_local";
   }
   return null;
+}
+
+/** Turnos y mesas que la nube bloquea hasta que el responsable los revise. */
+export function listUncertainEntities(
+  authority: Pick<
+    WriteAuthoritySnapshot,
+    "operationalMode" | "uncertainTableIds" | "uncertainShiftIds"
+  >,
+): UncertainEntity[] {
+  if (authority.operationalMode !== "contingency") return [];
+  return [
+    ...authority.uncertainShiftIds.map((id) => ({
+      type: "SHIFT" as const,
+      id,
+      label: "Turno de caja abierto",
+    })),
+    ...authority.uncertainTableIds.map((id) => ({
+      type: "MESA" as const,
+      id,
+      label: id.replace(/^F(\d+)-M(\d+)$/, "Piso $1 · Mesa $2"),
+    })),
+  ];
 }
 
 /** Devuelve null mientras falte algún dato que el servidor exige para activar la nube. */

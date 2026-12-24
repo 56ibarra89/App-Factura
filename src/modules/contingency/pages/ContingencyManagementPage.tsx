@@ -62,6 +62,7 @@ import type {
 } from "../model/contingency.types";
 import { ActivateCloudDialog } from "../ui/ActivateCloudDialog";
 import { GuidedServerSwitchDialog } from "../ui/GuidedServerSwitchDialog";
+import { UncertainEntitiesPanel } from "../ui/UncertainEntitiesPanel";
 
 export default function ContingencyManagementPage() {
   const navigate = useNavigate();
@@ -470,6 +471,13 @@ export default function ContingencyManagementPage() {
             </Alert>
           )}
         </Paper>
+
+        {isReceiverNode && authority && (
+          <UncertainEntitiesPanel
+            authority={authority}
+            onReviewed={setAuthority}
+          />
+        )}
 
         {/* Verificación de impresoras LAN/USB */}
         {printers && (

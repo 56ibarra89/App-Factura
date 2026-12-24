@@ -196,8 +196,9 @@ export function ActivateCloudDialog({
           />
           {readiness && correlativos.length === 0 && (
             <Typography variant="caption" color="text.secondary">
-              Para facturar en la nube necesitas un rango de facturas exclusivo
-              para emergencias.
+              Para facturar en la nube necesitas un rango reservado para
+              emergencias. Se registra en Correlativos Factura, con el servidor local
+              funcionando.
             </Typography>
           )}
           {form.allowBilling && (

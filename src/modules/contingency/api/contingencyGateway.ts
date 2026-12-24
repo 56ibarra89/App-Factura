@@ -9,6 +9,7 @@ import type {
   ReconciliationItem,
   ReconciliationListResponse,
   ReconciliationResolutionAction,
+  UncertainEntity,
   WriteAuthoritySnapshot,
 } from "../model/contingency.types";
 
@@ -91,6 +92,22 @@ export const contingencyGateway = {
       method: "POST",
       trackUserActivity: true,
       body: JSON.stringify({ reason, attestedHerokuNotInContingency: true }),
+      validateResponse: validateAuthoritySnapshot,
+    });
+  },
+
+  clearUncertainEntity(
+    entity: Pick<UncertainEntity, "type" | "id">,
+    reviewNotes: string,
+  ): Promise<WriteAuthoritySnapshot> {
+    return apiClient("/contingency/clear-uncertain-entity", {
+      method: "POST",
+      trackUserActivity: true,
+      body: JSON.stringify({
+        entityType: entity.type,
+        entityId: entity.id,
+        reviewNotes,
+      }),
       validateResponse: validateAuthoritySnapshot,
     });
   },

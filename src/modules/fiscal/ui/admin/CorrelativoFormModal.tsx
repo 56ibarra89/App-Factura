@@ -323,10 +323,16 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
               value={formData.status || "Activo"}
               onChange={handleInputChange}
               variant="outlined"
+              helperText={
+                formData.status === "Reservado"
+                  ? "Sólo lo usa la nube cuando falla el servidor local. Necesita un prefijo propio."
+                  : undefined
+              }
             >
               <MenuItem value="Activo">Activo</MenuItem>
               <MenuItem value="Agotado">Agotado</MenuItem>
               <MenuItem value="Vencido">Vencido</MenuItem>
+              <MenuItem value="Reservado">Reservado para emergencias</MenuItem>
             </TextField>
           </Box>
         </Box>

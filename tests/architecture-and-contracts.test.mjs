@@ -2337,4 +2337,17 @@ test("contingency offers the missing authority actions and only sends complete a
   assert.equal(billing.contingencyCorrelativoId, "rango-emergencia");
   assert.equal(billing.allowedOperations.payments, true);
   assert.equal(billing.allowedOperations.invoicing, true);
+
+  const uncertain = { uncertainShiftIds: ["turno-1"], uncertainTableIds: ["F2-M7"] };
+  assert.deepEqual(
+    domain.listUncertainEntities({ operationalMode: "contingency", ...uncertain }),
+    [
+      { type: "SHIFT", id: "turno-1", label: "Turno de caja abierto" },
+      { type: "MESA", id: "F2-M7", label: "Piso 2 · Mesa 7" },
+    ],
+  );
+  assert.deepEqual(
+    domain.listUncertainEntities({ operationalMode: "read_only_query", ...uncertain }),
+    [],
+  );
 });

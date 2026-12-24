@@ -45,6 +45,12 @@ export interface CloudActivationForm {
   correlativoId: string;
 }
 
+export interface UncertainEntity {
+  type: "MESA" | "SHIFT";
+  id: string;
+  label: string;
+}
+
 export interface ActivateHerokuPayload {
   incidentReason: string;
   isolationMethod: LocalIsolationMethod;

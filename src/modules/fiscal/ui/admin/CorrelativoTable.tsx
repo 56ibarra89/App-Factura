@@ -40,6 +40,8 @@ const CorrelativoTable: React.FC<CorrelativoTableProps> = ({
         return "warning";
       case "Vencido":
         return "error";
+      case "Reservado":
+        return "info";
       default:
         return "default";
     }
@@ -79,7 +81,7 @@ const CorrelativoTable: React.FC<CorrelativoTableProps> = ({
                 <TableCell>{new Date(row.issueDate).toLocaleDateString("es-NI", { timeZone: "UTC" })}</TableCell>
                 <TableCell>
                   <Chip
-                    label={row.status}
+                    label={row.status === "Reservado" ? "Para emergencias" : row.status}
                     color={getStatusColor(row.status)}
                     size="small"
                     sx={{ fontWeight: 600 }}
