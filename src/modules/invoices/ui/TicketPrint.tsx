@@ -1,7 +1,6 @@
 import { Box, Typography, GlobalStyles } from "@mui/material";
 import type { OrderItem } from "../../orders";
 import { useCompanySettings, useGeneralSettings } from "../../settings";
-import { useDgiConfig } from "../../fiscal";
 import {
   BUSINESS_TIME_ZONE,
   formatItemName,
@@ -19,6 +18,7 @@ interface TicketPrintProps {
   orderType?: string;
   tableId?: string | null;
   invoiceNumber?: string;
+  invoiceResolution?: string;
   cashierName?: string;
   timestamp?: Date | string;
 }
@@ -34,12 +34,12 @@ const TicketPrint = ({
   orderType,
   tableId,
   invoiceNumber = "000001",
+  invoiceResolution,
   cashierName,
   timestamp,
 }: TicketPrintProps) => {
   const { config: empresa } = useCompanySettings();
   const { config: general } = useGeneralSettings();
-  const { dgiConfig } = useDgiConfig();
   const { firstName, lastName, username } = useAuth();
 
   const currentCashier = firstName ? `${firstName} ${lastName || ""}`.trim() : username;
@@ -117,21 +117,21 @@ const TicketPrint = ({
           <Typography variant="body1" fontWeight="bold" fontFamily="inherit">
             {empresa.businessName}
           </Typography>
+          {empresa.ruc && (
+            <Typography variant="body2" fontFamily="inherit">
+              RUC: {empresa.ruc}
+            </Typography>
+          )}
           <Typography variant="body2" fontFamily="inherit">
             {empresa.address}
           </Typography>
           <Typography variant="body2" fontFamily="inherit">
             Tel: {empresa.phone}
           </Typography>
-          {isFiscalInvoice && dgiConfig && dgiConfig.resolutionNumber && (
-            <Box mt={1}>
-              <Typography variant="body2" fontFamily="inherit" fontSize="10px">
-                Resolución DGI: {dgiConfig.resolutionNumber}
-              </Typography>
-              <Typography variant="body2" fontFamily="inherit" fontSize="10px">
-                Serie autorizada: {dgiConfig.startNumber} al {dgiConfig.endNumber}
-              </Typography>
-            </Box>
+          {isFiscalInvoice && invoiceResolution && (
+            <Typography variant="body2" fontFamily="inherit" fontSize="10px" mt={1}>
+              Resolución DGI: {invoiceResolution}
+            </Typography>
           )}
         </Box>
 

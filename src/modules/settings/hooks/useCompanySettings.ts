@@ -55,6 +55,7 @@ export const useCompanySettings = (
     const sanitizedConfig: EmpresaConfigState = {
       ...config,
       businessName: sanitize(config.businessName, 100),
+      ruc: sanitize(config.ruc, 20).toUpperCase(),
       address: sanitize(config.address, 200),
       phone: sanitize(config.phone, 20),
       ticketFooter: sanitize(config.ticketFooter, 300),

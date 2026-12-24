@@ -101,7 +101,7 @@ export interface BackendOrder {
   cashierSnapshotName?: string;
   isSentToKitchen?: boolean;
   packagingRequested?: boolean;
-  invoice?: { invoiceNumber: string };
+  invoice?: { invoiceNumber: string; resolutionNumber?: string };
   invoiceNumber?: string;
   certificateSerials?: string[] | null;
   cancelReason?: string | null;
@@ -271,6 +271,7 @@ export function mapBackendOrderToFrontend(backendOrder: BackendOrder): Order {
       backendOrder.invoice?.invoiceNumber ||
       backendOrder.invoiceNumber ||
       undefined,
+    invoiceResolution: backendOrder.invoice?.resolutionNumber || undefined,
     cancelReason: backendOrder.cancelReason || undefined,
     cancellationReasonLabel: backendOrder.cancellationReasonLabel || undefined,
     cancelledAt: backendOrder.cancelledAt

@@ -82,6 +82,7 @@ interface InvoiceDialog {
   initialDeliveryZone?: DeliveryZone | null;
   initialCustomerTendered?: number;
   invoiceNumber?: string;
+  invoiceResolution?: string;
   cashierName?: string;
   close(): void;
   confirm(form: CheckoutFormValues): void | Promise<void>;
@@ -228,6 +229,7 @@ export default function BillingDialogs({
         initialDeliveryZone={invoice.initialDeliveryZone}
         initialCustomerTendered={invoice.initialCustomerTendered}
         invoiceNumber={invoice.invoiceNumber}
+        invoiceResolution={invoice.invoiceResolution}
         cashierName={invoice.cashierName}
       />
 

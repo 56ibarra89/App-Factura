@@ -25,6 +25,7 @@ interface InvoiceDetailsDialogProps {
   customerAddress?: string;
   orderType?: string;
   invoiceNumber?: string;
+  invoiceResolution?: string;
   cashierName?: string;
   tableId?: string;
   discountAmount?: number;
@@ -56,6 +57,7 @@ export default function InvoiceDetailsDialog({
   customerAddress,
   orderType,
   invoiceNumber,
+  invoiceResolution,
   cashierName,
   tableId,
   timestamp,
@@ -186,6 +188,7 @@ export default function InvoiceDetailsDialog({
         customerAddress={customerAddress}
         orderType={orderType}
         invoiceNumber={invoiceNumber}
+        invoiceResolution={invoiceResolution}
         cashierName={cashierName}
         tableId={tableId}
         timestamp={timestamp}

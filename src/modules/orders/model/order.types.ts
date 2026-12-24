@@ -144,6 +144,8 @@ export interface Order extends OrderPromotionSelection {
   packagingRequested?: boolean;
   linkedTables?: string[];
   invoiceNumber?: string;
+  /** Resolución DGI del rango con el que se emitió la factura. */
+  invoiceResolution?: string;
   cancelReason?: string;
   cancellationReasonLabel?: string;
   cancelledAt?: Date;

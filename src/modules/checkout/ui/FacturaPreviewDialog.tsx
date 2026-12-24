@@ -38,6 +38,7 @@ interface FacturaPreviewDialogProps {
   taxAmount: number;
   total: number;
   invoiceNumber?: string;
+  invoiceResolution?: string;
   onApplyPromotion?: (promotion: AppliedPromotion) => void;
   onRemovePromotion?: () => void;
   onClose: () => void;
@@ -92,6 +93,7 @@ export default function FacturaPreviewDialog({
   lockOrderType = false,
   hideDeliveryOption = false,
   invoiceNumber,
+  invoiceResolution,
   cashierName,
 }: FacturaPreviewDialogProps) {
   const isPrintRetry = Boolean(invoiceNumber);
@@ -387,6 +389,7 @@ export default function FacturaPreviewDialog({
         customerAddress={checkout.customerAddress}
         orderType={checkout.orderType}
         invoiceNumber={invoiceNumber}
+        invoiceResolution={invoiceResolution}
         cashierName={cashierName}
       />
     </>

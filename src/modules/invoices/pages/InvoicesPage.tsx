@@ -156,6 +156,7 @@ const InvoicesPage = ({ printer = receiptPrinter }: InvoicesPageProps) => {
           customerAddress={selectedOrder.customerAddress}
           orderType={selectedOrder.orderType}
           invoiceNumber={selectedOrder.invoiceNumber || "Sin Factura"}
+          invoiceResolution={selectedOrder.invoiceResolution}
           cashierName={selectedOrder.cashierName}
           tableId={selectedOrder.tableId}
           timestamp={selectedOrder.paidAt ?? selectedOrder.timestamp}

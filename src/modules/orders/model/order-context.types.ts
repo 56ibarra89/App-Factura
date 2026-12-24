@@ -2,6 +2,7 @@ import type { OrderItem, OrderPromotionSelection } from "./order.types";
 import type {
   CreateOrderCommand,
   FinalizeOrderCommand,
+  IssuedInvoice,
   OrderCreationResult,
   SplitCheckoutOrderCommand,
 } from "./order-command.types";
@@ -41,11 +42,11 @@ export interface OrderCommands {
   finalizeOrder(
     orderId: string,
     command: FinalizeOrderCommand,
-  ): Promise<string | void>;
+  ): Promise<IssuedInvoice | void>;
   splitCheckoutOrder(
     parentOrderId: string,
     command: SplitCheckoutOrderCommand,
-  ): Promise<string | void>;
+  ): Promise<IssuedInvoice | void>;
   markAsSentToKitchen(orderId: string): Promise<void>;
   markAsSentToKitchenByTable(tableId: string): Promise<OrderItem[] | undefined>;
   moveOrder(

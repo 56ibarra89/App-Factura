@@ -2351,3 +2351,41 @@ test("contingency offers the missing authority actions and only sends complete a
     [],
   );
 });
+
+test("la factura imprime el RUC y la resolución con la que se emitió", async () => {
+  const ts = await import("typescript");
+  const React = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const jsxRuntime = await import("react/jsx-runtime");
+  const load = (file, require) => {
+    const exports = {};
+    new Function("require", "exports", ts.transpileModule(
+      fs.readFileSync(path.join(modulesRoot, file), "utf8"),
+      { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } },
+    ).outputText)(require, exports);
+    return exports;
+  };
+  const element = ({ children }) => React.createElement("div", null, children);
+  let ruc = "J0000000000001";
+  const { default: TicketPrint } = load("invoices/ui/TicketPrint.tsx", (id) => {
+    if (id === "react/jsx-runtime") return jsxRuntime;
+    if (id === "@mui/material") return { Box: element, Typography: element, GlobalStyles: () => null };
+    if (id.endsWith("/settings")) return {
+      useCompanySettings: () => ({ config: { businessName: "Pizza To Go", ruc, address: "", phone: "", ticketFooter: "", logoUrl: "" } }),
+      useGeneralSettings: () => ({ config: { currencySymbol: "C$" } }),
+    };
+    if (id.endsWith("/auth")) return { useAuth: () => ({ username: "caja" }) };
+    if (id.endsWith("/format")) return { BUSINESS_TIME_ZONE: "America/Managua", formatItemName: (name) => name };
+    throw new Error(`Dependencia inesperada: ${id}`);
+  });
+  const print = (props) => renderToStaticMarkup(React.createElement(TicketPrint, {
+    cart: [], subTotal: 100, taxAmount: 15, total: 115, ...props,
+  }));
+
+  const invoice = print({ invoiceNumber: "DIC26-A-001", invoiceResolution: "RES-2026-01" });
+  assert.match(invoice, /RUC: J0000000000001/);
+  assert.match(invoice, /Resolución DGI: RES-2026-01/);
+  assert.doesNotMatch(print({ invoiceNumber: "PED-ABC123", invoiceResolution: "RES-2026-01" }), /Resolución DGI/);
+  ruc = "";
+  assert.doesNotMatch(print({ invoiceNumber: "DIC26-A-001" }), /RUC|Resolución DGI/);
+});

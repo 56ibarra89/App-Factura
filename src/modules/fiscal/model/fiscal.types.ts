@@ -14,11 +14,3 @@ export interface Correlativo {
   status: CorrelativoStatus;
   createdAt: Date;
 }
-
-export interface DgiConfig {
-  resolutionNumber: string;
-  startNumber: number;
-  endNumber: number;
-  authorizationDate: string;
-}
-
