@@ -2389,3 +2389,79 @@ test("la factura imprime el RUC y la resolución con la que se emitió", async (
   ruc = "";
   assert.doesNotMatch(print({ invoiceNumber: "DIC26-A-001" }), /RUC|Resolución DGI/);
 });
+
+test("editar un talonario actualiza ese talonario y no crea otro, aunque esté agotado", async () => {
+  const ts = await import("typescript");
+  const jsxRuntime = await import("react/jsx-runtime");
+  const mui = new Proxy({}, { get: (_target, name) => String(name) });
+  const load = (file, require) => {
+    const exports = {};
+    new Function("require", "exports", ts.transpileModule(
+      fs.readFileSync(path.join(modulesRoot, "fiscal", file), "utf8"),
+      { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } },
+    ).outputText)((id) => {
+      const found = require(id);
+      return found === mui || found === jsxRuntime ? found : { __esModule: true, ...found };
+    }, exports);
+    return exports.default;
+  };
+  // React mínimo: conserva el estado entre dibujos y ejecuta los efectos una vez.
+  const mount = (loadComponent, props) => {
+    const slots = [];
+    let index = 0;
+    const slot = (initial) => {
+      const at = index++;
+      if (!(at in slots)) slots[at] = typeof initial === "function" ? initial() : initial;
+      return [slots[at], (next) => { slots[at] = typeof next === "function" ? next(slots[at]) : next; }];
+    };
+    const Component = loadComponent({
+      useState: slot,
+      useEffect: (effect) => { const [ran, setRan] = slot(false); if (!ran) { setRan(true); effect(); } },
+    });
+    return () => { index = 0; return Component(props); };
+  };
+  const find = (node, matches) => {
+    if (!node || typeof node !== "object") return undefined;
+    if (Array.isArray(node)) {
+      for (const child of node) { const found = find(child, matches); if (found) return found; }
+      return undefined;
+    }
+    return matches(node) ? node : find(node.props?.children, matches);
+  };
+  const calls = [];
+  const range = {
+    id: "rango-1", documentType: "Factura", resolutionNumber: "RES-1", prefix: "A-",
+    startNumber: 1, endNumber: 3, currentNumber: 4, status: "Agotado",
+    issueDate: new Date("2026-12-01T18:00:00Z"), expirationDate: new Date("2027-12-31T18:00:00Z"),
+  };
+
+  const page = mount((react) => load("pages/FiscalSequencesPage.tsx", (id) => {
+    if (id === "react") return { default: react, ...react };
+    if (id === "react/jsx-runtime") return jsxRuntime;
+    if (id === "@mui/material") return mui;
+    if (id.endsWith("useCorrelativos")) return { useCorrelativos: () => ({
+      correlativos: [range], loading: false,
+      saveCorrelativo: async (data) => calls.push(["crear", data]),
+      updateCorrelativo: async (...args) => calls.push(["actualizar", ...args]),
+    }) };
+    if (id.endsWith("CorrelativoTable")) return { default: "Tabla" };
+    if (id.endsWith("CorrelativoFormModal")) return { default: "Formulario" };
+    return { default: id, BackButton: "Volver", ConfirmDialog: "Confirmar", PageHeader: "Encabezado" };
+  }), {});
+  find(page(), (node) => node.type === "Tabla").props.onUpdate(range);
+  const formProps = find(page(), (node) => node.type === "Formulario").props;
+  assert.equal(formProps.initialData, range);
+
+  const form = mount((react) => load("ui/admin/CorrelativoFormModal.tsx", (id) => {
+    if (id === "react") return { default: react, ...react };
+    if (id === "react/jsx-runtime") return jsxRuntime;
+    return mui;
+  }), formProps);
+  form();
+  find(form(), (node) => node.props?.name === "resolutionNumber")
+    .props.onChange({ target: { name: "resolutionNumber", value: "RES-2" } });
+  await find(form(), (node) => node.type === "Button" && node.props.children === "Actualizar").props.onClick();
+
+  assert.equal(find(form(), (node) => node.type === "Alert"), undefined);
+  assert.deepEqual(calls, [["actualizar", "rango-1", { id: "rango-1", resolutionNumber: "RES-2" }]]);
+});

@@ -123,7 +123,8 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
     if (
       !Number.isInteger(currentNumber) ||
       currentNumber < startNumber ||
-      currentNumber > endNumber
+      // Un talonario agotado queda un número después del final; aun así se puede corregir.
+      (currentNumber > endNumber && currentNumber !== initialData?.currentNumber)
     ) {
       setErrorMessage(
         "El número actual debe estar dentro del rango inicial y final.",
@@ -160,7 +161,7 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
       const nextExpirationDate = fromManaguaDateInput(expirationDateStr);
 
       if (initialData?.id) {
-        const diffPayload: Partial<Correlativo> = {};
+        const diffPayload: Partial<Correlativo> = { id: initialData.id };
         if (formData.documentType !== initialData.documentType) {
           diffPayload.documentType = formData.documentType;
         }

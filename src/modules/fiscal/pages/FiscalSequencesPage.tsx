@@ -99,7 +99,7 @@ const FiscalSequencesPage: React.FC = () => {
       <ConfirmDialog
         open={!!deleteId}
         title="Eliminar Talonario"
-        message="¿Estás seguro de eliminar este historial de talonario? Esto no eliminará las facturas emitidas, pero afectará el registro del correlativo. Esta acción no se puede deshacer."
+        message="¿Quieres eliminar este talonario? Solo es posible si todavía no tiene facturas emitidas. Esta acción no se puede deshacer."
         loading={deleting}
         onConfirm={async () => {
           if (!deleteId || deleting) return;
