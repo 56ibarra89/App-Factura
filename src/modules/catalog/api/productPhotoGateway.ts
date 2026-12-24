@@ -1,10 +1,14 @@
 import { apiClient, authorizedFetch, getApiBaseUrl, isLocalServerUrl } from "../../../shared/api";
 
 function photoPath(id: string) {
+  return "/products/" + encodeURIComponent(id) + "/photo";
+}
+
+function localPhotoPath(id: string) {
   if (!isLocalServerUrl(getApiBaseUrl())) {
     throw new Error("Las fotos se administran desde el servidor local.");
   }
-  return "/products/" + encodeURIComponent(id) + "/photo";
+  return photoPath(id);
 }
 
 export const productPhotoGateway = {
@@ -20,7 +24,7 @@ export const productPhotoGateway = {
   upload(id: string, file: File) {
     const body = new FormData();
     body.append("file", file);
-    return apiClient(photoPath(id), {
+    return apiClient(localPhotoPath(id), {
       method: "PUT",
       body,
       trackUserActivity: true,
@@ -35,6 +39,6 @@ export const productPhotoGateway = {
   },
 
   async remove(id: string) {
-    await apiClient(photoPath(id), { method: "DELETE", trackUserActivity: true });
+    await apiClient(localPhotoPath(id), { method: "DELETE", trackUserActivity: true });
   },
 };

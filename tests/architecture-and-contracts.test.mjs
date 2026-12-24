@@ -1530,7 +1530,7 @@ test("RD-04: el catálogo compacto reconstruye extras activos por producto y tam
   assert.deepEqual(category.items[2].extras, []);
 });
 
-test("Fotos de productos: la carga usa multipart y la lectura requiere una respuesta WebP local", async () => {
+test("Fotos de productos: lee WebP en local y en la nube, solo permite editar en local", async () => {
   const ts = await import("typescript");
   function load(file, deps = {}) {
     const exports = {};
@@ -1580,8 +1580,13 @@ test("Fotos de productos: la carga usa multipart y la lectura requiere una respu
   baseUrl = "https://ejemplo.herokuapp.com";
   assert.throws(() => gateway.upload("p1", photo));
   await assert.rejects(gateway.remove("p1"));
-  await assert.rejects(gateway.read("p1", signal));
   assert.equal(requests.length, 4);
+  await assert.rejects(gateway.read("p1", signal));
+  type = "image/webp";
+  assert.equal((await gateway.read("p1", signal)).type, "image/webp");
+  assert.equal(requests[5].url, "/products/p1/photo");
+  assert.equal(requests[5].signal, signal);
+  assert.ok(!requests[5].trackUserActivity);
 });
 
 test("RD-05: la respuesta tardía y la sesión anterior no cambian los precios en pantalla", async () => {
