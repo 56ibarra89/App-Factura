@@ -153,6 +153,7 @@ const InvoicesPage = ({ printer = receiptPrinter }: InvoicesPageProps) => {
           discountAmount={selectedOrder.discountAmount || 0}
           total={selectedOrder.total}
           customerName={selectedOrder.customerName}
+          customerRuc={selectedOrder.customerRuc}
           customerAddress={selectedOrder.customerAddress}
           orderType={selectedOrder.orderType}
           invoiceNumber={selectedOrder.invoiceNumber || "Sin Factura"}

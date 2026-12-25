@@ -253,7 +253,15 @@ test("R01: el pedido conserva el contacto puntual y la ficha solo recibe datos n
 
   const dialog = fs.readFileSync(path.join(checkoutRoot, "hooks/useCheckoutDialog.ts"), "utf8");
   const confirmFlow = dialog.slice(dialog.indexOf("const executeFinalSubmission"), dialog.indexOf("const handleSaveCustomer"));
-  assert.match(confirmFlow, /customerId: selectedCustomerId,\s*customerName,\s*customerPhone,[\s\S]*?customerAddress,/);
+  assert.match(confirmFlow, /customerId: selectedCustomerId,\s*customerName,\s*customerPhone,\s*customerRuc,[\s\S]*?customerAddress,/);
+  assert.equal(exports.normalizeCustomerRuc(" ruc-prueba-1 "), "RUC-PRUEBA-1");
+  assert.equal(exports.normalizeCustomerRuc("  "), undefined);
+  assert.equal(exports.isCustomerNameMissingForRuc("RUC-PRUEBA-1", " "), true);
+  assert.equal(exports.isCustomerNameMissingForRuc("RUC-PRUEBA-1", "Ana"), false);
+  assert.equal(exports.isCustomerNameMissingForRuc("", ""), false);
+  const sync = fs.readFileSync(path.join(modulesRoot, "orders/api/backendSync.ts"), "utf8");
+  assert.equal(sync.match(/customerRuc: (?:order|command)\.customerRuc,/g)?.length, 3);
+  assert.match(sync, /customerRuc: backendOrder\.customerRuc \|\| undefined,/);
   assert.doesNotMatch(confirmFlow, /customerRepository|handleSaveCustomer/);
 });
 
@@ -2397,7 +2405,11 @@ test("la factura imprime los datos que exige la DGI y marca las anuladas", async
   assert.match(detailed, /Correo: caja@ejemplo\.test/);
   assert.match(detailed, /300\.00.*P\. unit\.: 150\.00.*Cortesía: 1 sin valor comercial.*P\. unit\.: 30\.00/);
   assert.equal(detailed.match(/Cortesía/g).length, 1);
-  assert.doesNotMatch(detailed, /ANULADO/);
+  assert.doesNotMatch(detailed, /ANULADO|RUC del cliente/);
+  assert.match(
+    print({ cart, invoiceNumber: "DIC26-A-001", customerName: "Ana", customerRuc: "RUC-PRUEBA-1" }),
+    /Cliente: Ana.*RUC del cliente: RUC-PRUEBA-1/,
+  );
   assert.match(print({ cart, invoiceNumber: "DIC26-A-001", cancelled: true }), /ANULADO/);
 });
 

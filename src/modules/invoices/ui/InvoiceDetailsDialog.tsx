@@ -22,6 +22,7 @@ interface InvoiceDetailsDialogProps {
   taxAmount?: number;
   total: number;
   customerName?: string;
+  customerRuc?: string;
   customerAddress?: string;
   orderType?: string;
   invoiceNumber?: string;
@@ -55,6 +56,7 @@ export default function InvoiceDetailsDialog({
   taxAmount = 0,
   discountAmount = 0,
   customerName,
+  customerRuc,
   customerAddress,
   orderType,
   invoiceNumber,
@@ -187,6 +189,7 @@ export default function InvoiceDetailsDialog({
         taxAmount={taxAmount}
         total={total}
         customerName={customerName}
+        customerRuc={customerRuc}
         customerAddress={customerAddress}
         orderType={orderType}
         invoiceNumber={invoiceNumber}

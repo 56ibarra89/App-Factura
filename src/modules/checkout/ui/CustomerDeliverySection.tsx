@@ -31,6 +31,9 @@ interface CustomerDeliverySectionProps {
   onCustomerNameChange: (value: string) => void;
   customerPhone: string;
   onCustomerPhoneChange: (value: string) => void;
+  customerRuc: string;
+  onCustomerRucChange: (value: string) => void;
+  missingNameForRuc: boolean;
   onCustomerSelect: (customer: Customer) => void;
   canSearchCustomers: boolean;
   savedPhones?: string[];
@@ -62,6 +65,9 @@ export default function CustomerDeliverySection({
   onCustomerNameChange,
   customerPhone,
   onCustomerPhoneChange,
+  customerRuc,
+  onCustomerRucChange,
+  missingNameForRuc,
   onCustomerSelect,
   canSearchCustomers,
   savedPhones = [],
@@ -147,6 +153,22 @@ export default function CustomerDeliverySection({
           }}
         />
       )}
+
+      <TextField
+        fullWidth
+        label="RUC del Cliente (opcional)"
+        value={customerRuc}
+        onChange={(event) => onCustomerRucChange(event.target.value)}
+        size="small"
+        error={missingNameForRuc}
+        helperText={
+          missingNameForRuc
+            ? "Escribe también el nombre o razón social del cliente."
+            : "Complétalo si el cliente necesita su RUC en la factura."
+        }
+        inputProps={{ maxLength: 20 }}
+        sx={{ mb: 2 }}
+      />
 
       {!lockOrderType && (
         <>

@@ -14,6 +14,7 @@ interface TicketPrintProps {
   taxAmount: number;
   total: number;
   customerName?: string;
+  customerRuc?: string;
   customerAddress?: string;
   orderType?: string;
   tableId?: string | null;
@@ -31,6 +32,7 @@ const TicketPrint = ({
   taxAmount,
   total,
   customerName,
+  customerRuc,
   customerAddress,
   orderType,
   tableId,
@@ -167,6 +169,11 @@ const TicketPrint = ({
           {customerName && (
             <Typography variant="body2" fontFamily="inherit">
               Cliente: {customerName}
+            </Typography>
+          )}
+          {customerRuc && (
+            <Typography variant="body2" fontFamily="inherit">
+              RUC del cliente: {customerRuc}
             </Typography>
           )}
           {customerAddress && (

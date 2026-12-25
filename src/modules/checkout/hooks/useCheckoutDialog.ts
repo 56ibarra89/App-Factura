@@ -10,6 +10,8 @@ import {
   canSubmitCheckout,
   getCheckoutCustomerContact,
   getCheckoutCustomerProfileChanges,
+  isCustomerNameMissingForRuc,
+  normalizeCustomerRuc,
 } from "../model/checkoutFormDomain";
 import { buildSupplementalCartItems } from "../model/checkoutDomain";
 import { calculateCartTotals, calculateDeliveryPromotionSubtotal } from "../model/cartTotals";
@@ -102,6 +104,11 @@ export function useCheckoutDialog({
       customerDelivery.customerAddress,
       customerDelivery.orderType,
     );
+  const customerRuc = normalizeCustomerRuc(customerDelivery.customerRuc);
+  const missingNameForRuc = isCustomerNameMissingForRuc(
+    customerDelivery.customerRuc,
+    customerDelivery.customerName,
+  );
   const selectedCustomerId = customerDelivery.selectedCustomer?.id;
   const { phone: newProfilePhone, address: newProfileAddress } =
     getCheckoutCustomerProfileChanges(
@@ -202,7 +209,7 @@ export function useCheckoutDialog({
 
   const canConfirm = useMemo(
     () =>
-      validManualDelivery && canSubmitCheckout({
+      validManualDelivery && !missingNameForRuc && canSubmitCheckout({
         isPaymentValid: payment.isPaymentValid,
         orderType: customerDelivery.orderType,
         customerAddress: customerDelivery.customerAddress,
@@ -221,6 +228,7 @@ export function useCheckoutDialog({
       isFreeDelivery,
       hasManualDelivery,
       validManualDelivery,
+      missingNameForRuc,
       customerDelivery.orderType,
       customerDelivery.selectedDriverId,
       packaging.packagingConfig.length,
@@ -249,6 +257,7 @@ export function useCheckoutDialog({
         customerId: selectedCustomerId,
         customerName,
         customerPhone,
+        customerRuc,
         orderType: customerDelivery.orderType,
         customerAddress,
         packagingItems: packaging.packagingItems,
@@ -296,6 +305,7 @@ export function useCheckoutDialog({
       customerAddress,
       customerName,
       customerPhone,
+      customerRuc,
       deliveryCost,
       customerDelivery.orderType,
       customerDelivery.selectedDriverId,
@@ -416,6 +426,7 @@ export function useCheckoutDialog({
     config,
     exchangeRate,
     deliveryPromotionSubtotal,
+    missingNameForRuc,
     deliveryCost,
     isFreeDelivery,
     hasManualDelivery,

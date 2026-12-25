@@ -20,6 +20,7 @@ import type { Customer } from "../../customers";
 import type { OrderType } from "../../orders";
 import { PromocionesSelector, type AppliedPromotion } from "../../promotions";
 import { buildSupplementalCartItems } from "../model/checkoutDomain";
+import { normalizeCustomerRuc } from "../model/checkoutFormDomain";
 import { useCheckoutDialog } from "../hooks/useCheckoutDialog";
 import CustomerDeliverySection from "./CustomerDeliverySection";
 import CustomerMatchDialog from "./CustomerMatchDialog";
@@ -182,6 +183,9 @@ export default function FacturaPreviewDialog({
                   onCustomerNameChange={checkout.setCustomerName}
                   customerPhone={checkout.customerPhone}
                   onCustomerPhoneChange={checkout.setCustomerPhone}
+                  customerRuc={checkout.customerRuc}
+                  onCustomerRucChange={checkout.setCustomerRuc}
+                  missingNameForRuc={checkout.missingNameForRuc}
                   onCustomerSelect={checkout.handleCustomerSelect}
                   canSearchCustomers={checkout.canReadCustomers}
                   savedPhones={checkout.savedPhones}
@@ -386,6 +390,7 @@ export default function FacturaPreviewDialog({
         taxAmount={taxAmount + checkout.extraCostsTax}
         total={checkout.finalTotal}
         customerName={checkout.customerName}
+        customerRuc={normalizeCustomerRuc(checkout.customerRuc)}
         customerAddress={checkout.customerAddress}
         orderType={checkout.orderType}
         invoiceNumber={invoiceNumber}

@@ -27,6 +27,7 @@ export interface CreateOrderCommand
   customerId?: string;
   customerName?: string;
   customerPhone?: string;
+  customerRuc?: string;
   orderType?: OrderType;
   customerAddress?: string;
   deliveryZoneId?: string;
@@ -63,6 +64,7 @@ export interface FinalizeOrderCommand
   customerId?: string;
   customerName?: string;
   customerPhone?: string;
+  customerRuc?: string;
   orderType?: OrderType;
   customerAddress?: string;
   certificateSerials?: string[];

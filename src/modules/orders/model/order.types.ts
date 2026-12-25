@@ -117,6 +117,7 @@ export interface Order extends OrderPromotionSelection {
   splitMode?: "items" | "equal" | "custom";
   customerName?: string;
   customerPhone?: string;
+  customerRuc?: string;
   customerId?: string;
   orderType?: OrderType;
   customerAddress?: string;

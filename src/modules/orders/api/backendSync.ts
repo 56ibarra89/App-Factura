@@ -70,6 +70,7 @@ export interface BackendOrder {
   splitMode?: "items" | "equal" | "custom" | null;
   customerSnapshotName?: string;
   customerPhone?: string;
+  customerRuc?: string;
   customerId?: string;
   customer?: { id?: string; name?: string; phone?: string | null };
   orderType?: string;
@@ -201,6 +202,7 @@ export function mapBackendOrderToFrontend(backendOrder: BackendOrder): Order {
       undefined,
     customerPhone:
       backendOrder.customerPhone || backendOrder.customer?.phone || undefined,
+    customerRuc: backendOrder.customerRuc || undefined,
     customerId:
       backendOrder.customerId || backendOrder.customer?.id || undefined,
     orderType: backendOrder.orderType
@@ -367,6 +369,7 @@ export async function syncAddOrderToBackend(order: Order): Promise<Order> {
     customerId: order.customerId,
     customerSnapshotName: order.customerName,
     customerPhone: order.customerPhone,
+    customerRuc: order.customerRuc,
     orderType: order.orderType ? order.orderType.toLowerCase() : undefined,
     customerAddress: order.customerAddress,
     deliveryZoneId: order.deliveryZoneId,
@@ -552,6 +555,7 @@ export async function syncFinalizeOrder(order: Order): Promise<Order> {
           customerId: order.customerId,
           customerSnapshotName: order.customerName,
           customerPhone: order.customerPhone,
+          customerRuc: order.customerRuc,
           orderType: order.orderType?.toLowerCase(),
           customerAddress: order.customerAddress,
           subTotal: order.subTotal,
@@ -638,6 +642,7 @@ export async function syncSplitCheckoutOrder(
             customerId: command.customerId,
             customerSnapshotName: command.customerName,
             customerPhone: command.customerPhone,
+            customerRuc: command.customerRuc,
             orderType: command.orderType?.toLowerCase(),
             customerAddress: command.customerAddress,
             subTotal: command.subTotal,
