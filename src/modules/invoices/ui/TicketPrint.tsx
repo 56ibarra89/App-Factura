@@ -21,6 +21,7 @@ interface TicketPrintProps {
   invoiceResolution?: string;
   cashierName?: string;
   timestamp?: Date | string;
+  cancelled?: boolean;
 }
 
 const TicketPrint = ({
@@ -37,6 +38,7 @@ const TicketPrint = ({
   invoiceResolution,
   cashierName,
   timestamp,
+  cancelled = false,
 }: TicketPrintProps) => {
   const { config: empresa } = useCompanySettings();
   const { config: general } = useGeneralSettings();
@@ -128,9 +130,19 @@ const TicketPrint = ({
           <Typography variant="body2" fontFamily="inherit">
             Tel: {empresa.phone}
           </Typography>
+          {empresa.email && (
+            <Typography variant="body2" fontFamily="inherit">
+              Correo: {empresa.email}
+            </Typography>
+          )}
           {isFiscalInvoice && invoiceResolution && (
             <Typography variant="body2" fontFamily="inherit" fontSize="10px" mt={1}>
               Resolución DGI: {invoiceResolution}
+            </Typography>
+          )}
+          {cancelled && (
+            <Typography variant="h6" fontFamily="inherit" fontWeight="bold" mt={1}>
+              *** ANULADO ***
             </Typography>
           )}
         </Box>
@@ -232,6 +244,14 @@ const TicketPrint = ({
                     {itemTotal.toFixed(2)}
                   </Typography>
                 </Box>
+                <Typography variant="body2" fontFamily="inherit" sx={{ pl: "15%" }}>
+                  P. unit.: {item.price.toFixed(2)}
+                </Typography>
+                {Number(item.giftQuantity) > 0 && (
+                  <Typography variant="body2" fontFamily="inherit" sx={{ pl: "15%" }}>
+                    Cortesía: {item.giftQuantity} sin valor comercial
+                  </Typography>
+                )}
                 {item.comboSelections?.map((selection, sIdx) => {
                   const sizeText =
                     selection.size && selection.size !== "único"

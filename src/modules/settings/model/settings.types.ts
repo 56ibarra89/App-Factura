@@ -18,6 +18,7 @@ export interface EmpresaConfigState {
   ruc: string;
   address: string;
   phone: string;
+  email: string;
   ticketFooter: string;
 }
 
@@ -63,5 +64,6 @@ export const DEFAULT_EMPRESA_CONFIG: EmpresaConfigState = {
   ruc: "",
   address: "",
   phone: "",
+  email: "",
   ticketFooter: "¡Gracias por su compra! Vuelva pronto.",
 };

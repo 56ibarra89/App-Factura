@@ -2352,7 +2352,7 @@ test("contingency offers the missing authority actions and only sends complete a
   );
 });
 
-test("la factura imprime el RUC y la resolución con la que se emitió", async () => {
+test("la factura imprime los datos que exige la DGI y marca las anuladas", async () => {
   const ts = await import("typescript");
   const React = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
@@ -2371,7 +2371,7 @@ test("la factura imprime el RUC y la resolución con la que se emitió", async (
     if (id === "react/jsx-runtime") return jsxRuntime;
     if (id === "@mui/material") return { Box: element, Typography: element, GlobalStyles: () => null };
     if (id.endsWith("/settings")) return {
-      useCompanySettings: () => ({ config: { businessName: "Pizza To Go", ruc, address: "", phone: "", ticketFooter: "", logoUrl: "" } }),
+      useCompanySettings: () => ({ config: { businessName: "Pizza To Go", ruc, address: "", phone: "", email: "caja@ejemplo.test", ticketFooter: "", logoUrl: "" } }),
       useGeneralSettings: () => ({ config: { currencySymbol: "C$" } }),
     };
     if (id.endsWith("/auth")) return { useAuth: () => ({ username: "caja" }) };
@@ -2388,6 +2388,17 @@ test("la factura imprime el RUC y la resolución con la que se emitió", async (
   assert.doesNotMatch(print({ invoiceNumber: "PED-ABC123", invoiceResolution: "RES-2026-01" }), /Resolución DGI/);
   ruc = "";
   assert.doesNotMatch(print({ invoiceNumber: "DIC26-A-001" }), /RUC|Resolución DGI/);
+
+  const cart = [
+    { name: "Pizza", size: "único", quantity: 3, giftQuantity: 1, price: 150, extras: [] },
+    { name: "Agua", size: "único", quantity: 1, price: 30, extras: [] },
+  ];
+  const detailed = print({ cart, invoiceNumber: "DIC26-A-001" });
+  assert.match(detailed, /Correo: caja@ejemplo\.test/);
+  assert.match(detailed, /300\.00.*P\. unit\.: 150\.00.*Cortesía: 1 sin valor comercial.*P\. unit\.: 30\.00/);
+  assert.equal(detailed.match(/Cortesía/g).length, 1);
+  assert.doesNotMatch(detailed, /ANULADO/);
+  assert.match(print({ cart, invoiceNumber: "DIC26-A-001", cancelled: true }), /ANULADO/);
 });
 
 const loadFiscalTools = async () => {

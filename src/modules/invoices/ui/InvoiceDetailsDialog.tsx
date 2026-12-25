@@ -30,6 +30,7 @@ interface InvoiceDetailsDialogProps {
   tableId?: string;
   discountAmount?: number;
   timestamp?: Date | string;
+  cancelled?: boolean;
   onClose: () => void;
   onConfirm: () => void;
   onDownloadPdf?: () => void;
@@ -61,6 +62,7 @@ export default function InvoiceDetailsDialog({
   cashierName,
   tableId,
   timestamp,
+  cancelled = false,
 }: InvoiceDetailsDialogProps) {
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
@@ -192,6 +194,7 @@ export default function InvoiceDetailsDialog({
         cashierName={cashierName}
         tableId={tableId}
         timestamp={timestamp}
+        cancelled={cancelled}
       />
     </Dialog>
   );

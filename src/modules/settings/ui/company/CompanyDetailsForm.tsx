@@ -5,6 +5,7 @@ import {
 } from "@mui/material";
 import BadgeIcon from "@mui/icons-material/Badge";
 import BusinessIcon from "@mui/icons-material/Business";
+import EmailIcon from "@mui/icons-material/Email";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
 import PhoneIcon from "@mui/icons-material/Phone";
 import ReceiptIcon from "@mui/icons-material/Receipt";
@@ -94,6 +95,26 @@ export default function CompanyDetailsForm({
               startAdornment: (
                 <InputAdornment position="start">
                   <LocationOnIcon color="action" />
+                </InputAdornment>
+              ),
+            },
+          }}
+          sx={fieldStyle}
+        />
+      </Grid>
+      <Grid size={{ xs: 12 }}>
+        <TextField
+          fullWidth
+          type="email"
+          label="Correo Electrónico"
+          value={config.email}
+          onChange={(event) => onChange("email", event.target.value)}
+          helperText="Se imprime en las facturas"
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <EmailIcon color="action" />
                 </InputAdornment>
               ),
             },
