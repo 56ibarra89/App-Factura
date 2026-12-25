@@ -12,6 +12,8 @@ import {
   Divider,
   Stack,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from "@mui/material";
 import PrintIcon from "@mui/icons-material/Print";
@@ -29,25 +31,37 @@ import { sessionStore } from "../../../shared/storage";
 import { authSessionGateway } from "../../auth";
 import { ordersRealtimeGateway } from "../../orders";
 import { contingencyGateway } from "../api/contingencyGateway";
+import { terminalServersGateway } from "../api/terminalServersGateway";
 import type {
   LocalPrinterVerificationItem,
+  ServerKind,
   TargetServerEvaluation,
+  TerminalServers,
 } from "../model/contingency.types";
 import {
   evaluateTargetServerTransition,
   executeGuidedServerSessionReset,
+  findServerKindMismatch,
 } from "../model/serverTransitionDomain";
 
 interface GuidedServerSwitchDialogProps {
   open: boolean;
+  /** Servidor elegido al abrir; su dirección guardada aparece escrita. */
+  initialKind: ServerKind;
   onClose: () => void;
+  onRemembered: () => void;
   hasOpenShift?: boolean;
   currentIdentity?: ServerIdentityInfo | null;
 }
 
+const savedAddress = (servers: TerminalServers | null, kind: ServerKind) =>
+  (kind === "local" ? servers?.localUrl : servers?.cloudUrl) ?? "";
+
 export function GuidedServerSwitchDialog({
   open,
+  initialKind,
   onClose,
+  onRemembered,
   hasOpenShift = false,
   currentIdentity,
 }: GuidedServerSwitchDialogProps) {
@@ -56,7 +70,8 @@ export function GuidedServerSwitchDialog({
   const currentBaseUrl = getApiBaseUrl();
 
   const [address, setAddress] = useState(currentBaseUrl);
-  const [managed, setManaged] = useState(false);
+  const [kind, setKind] = useState<ServerKind>(initialKind);
+  const [servers, setServers] = useState<TerminalServers | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [evaluation, setEvaluation] = useState<TargetServerEvaluation | null>(
@@ -72,30 +87,20 @@ export function GuidedServerSwitchDialog({
     setError("");
     setEvaluation(null);
     setPrinterChecks(null);
-
-    if (!runtime?.getServerSetup) {
-      setAddress(currentBaseUrl);
-      setManaged(true);
-      return;
-    }
+    setKind(initialKind);
+    setServers(null);
 
     let cancelled = false;
     setBusy(true);
-    void runtime
-      .getServerSetup()
-      .then((setup) => {
+    void terminalServersGateway
+      .get()
+      .then((saved) => {
         if (cancelled) return;
-        if (!setup) {
-          setManaged(true);
-          setAddress(currentBaseUrl);
-          return;
-        }
-        setAddress(setup.apiBaseUrl || currentBaseUrl);
-        setManaged(setup.managed);
+        setServers(saved);
+        setAddress(savedAddress(saved, initialKind));
       })
       .catch(() => {
         if (!cancelled) {
-          setManaged(true);
           setError("No se pudo leer la configuración local de esta terminal.");
         }
       })
@@ -106,7 +111,16 @@ export function GuidedServerSwitchDialog({
     return () => {
       cancelled = true;
     };
-  }, [currentBaseUrl, open, runtime]);
+  }, [initialKind, open]);
+
+  const managed = !servers?.editable;
+
+  const handleKindChange = (next: ServerKind) => {
+    setKind(next);
+    setAddress(savedAddress(servers, next));
+    setEvaluation(null);
+    setError("");
+  };
 
   const handleVerifyTarget = async () => {
     setBusy(true);
@@ -143,6 +157,12 @@ export function GuidedServerSwitchDialog({
         probedIdentity = await probeServerIdentity(resolvedUrl, 4000);
       }
 
+      const mismatch = findServerKindMismatch(kind, probedIdentity);
+      if (mismatch) {
+        setError(mismatch);
+        return;
+      }
+
       setAddress(resolvedUrl);
       setEvaluation(
         evaluateTargetServerTransition({
@@ -171,12 +191,42 @@ export function GuidedServerSwitchDialog({
     }
   };
 
+  /** Guarda la dirección del otro servidor sin cambiar el que está en uso. */
+  const handleRemember = async () => {
+    if (!evaluation) return;
+    setBusy(true);
+    setError("");
+    try {
+      await terminalServersGateway.remember(
+        kind,
+        evaluation.normalizedTargetUrl,
+      );
+      onRemembered();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo guardar la dirección.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const canRemember = Boolean(
+    evaluation &&
+      servers &&
+      kind !== servers.activeKind &&
+      evaluation.normalizedTargetUrl !== savedAddress(servers, kind),
+  );
+
   const handleConfirmSwitch = async () => {
     if (!runtime?.saveServer || !evaluation) return;
     setBusy(true);
     setError("");
     try {
-      const saved = await runtime.saveServer(evaluation.normalizedTargetUrl);
+      const saved = await runtime.saveServer(
+        evaluation.normalizedTargetUrl,
+        kind,
+      );
       if (!saved.success) {
         setError(saved.error);
         return;
@@ -219,7 +269,7 @@ export function GuidedServerSwitchDialog({
       fullWidth
       maxWidth="sm"
     >
-      <DialogTitle>Transición guiada de servidor</DialogTitle>
+      <DialogTitle>Cambiar servidor de esta computadora</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
           <Alert severity="info">
@@ -237,10 +287,34 @@ export function GuidedServerSwitchDialog({
             </Typography>
           </Alert>
 
+          <ToggleButtonGroup
+            exclusive
+            fullWidth
+            size="small"
+            color="primary"
+            aria-label="Servidor destino"
+            value={kind}
+            disabled={busy || managed}
+            onChange={(_event, value: ServerKind | null) => {
+              if (value) handleKindChange(value);
+            }}
+          >
+            <ToggleButton value="local">Servidor local</ToggleButton>
+            <ToggleButton value="cloud">Nube</ToggleButton>
+          </ToggleButtonGroup>
+
           <TextField
             fullWidth
-            label="Servidor destino (LAN local o HTTPS Heroku)"
-            placeholder="192.168.1.50:3000 o https://pizzatogo-api.herokuapp.com"
+            label={
+              kind === "local"
+                ? "Dirección del servidor local"
+                : "Enlace de la nube"
+            }
+            placeholder={
+              kind === "local"
+                ? "192.168.1.50:3000"
+                : "https://mi-nube.herokuapp.com"
+            }
             value={address}
             disabled={busy || managed}
             helperText={
@@ -388,6 +462,11 @@ export function GuidedServerSwitchDialog({
         <Button onClick={onClose} disabled={busy}>
           Cancelar
         </Button>
+        {canRemember && (
+          <Button onClick={() => void handleRemember()} disabled={busy}>
+            Solo guardar dirección
+          </Button>
+        )}
         <Button
           variant="contained"
           startIcon={<SwapHorizIcon />}

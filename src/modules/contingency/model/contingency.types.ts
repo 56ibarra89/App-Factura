@@ -64,6 +64,48 @@ export interface SyncPeerStatus {
   checkedAt: string;
 }
 
+export type ServerKind = "local" | "cloud";
+
+/** Direcciones guardadas en esta computadora. `editable` es falso en el navegador. */
+export interface TerminalServers {
+  editable: boolean;
+  activeUrl: string;
+  activeKind: ServerKind;
+  localUrl: string | null;
+  cloudUrl: string | null;
+}
+
+export type CloudConnectionWarning =
+  | "PIN_NOT_SHARED"
+  | "CLOUD_HAS_PREVIOUS_DATA";
+
+export interface CloudConnectionTest {
+  url: string;
+  plan: "CONTINUE" | "FULL_SEND";
+  warnings: CloudConnectionWarning[];
+}
+
+export interface CloudFullSend {
+  phase: "PREPARING" | "SENDING" | "NEEDS_ATTENTION" | "DONE";
+  startedAt: string;
+  pendingCount: number;
+  failedCount: number;
+}
+
+/** Nube con la que se sincroniza el servidor local. La clave nunca se recibe. */
+export interface CloudConnection {
+  mode: "LOCAL_AND_CLOUD" | "LOCAL_ONLY" | "NOT_CONFIGURED" | "UNREADABLE";
+  editable: boolean;
+  url: string | null;
+  keyConfigured: boolean;
+  fullSend: CloudFullSend | null;
+}
+
+export interface CloudConnectionForm {
+  url: string;
+  token?: string;
+}
+
 export type LocalIsolationMethod =
   | "API_FENCED_VERIFIED"
   | "PHYSICAL_POWER_OFF_ATTESTED";

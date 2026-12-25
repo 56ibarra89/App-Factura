@@ -50,6 +50,7 @@ import { PageHeader } from "../../../shared/ui";
 import { useCaja } from "../../cash-register";
 import { checkBackendHealthApi } from "../../health";
 import { contingencyGateway } from "../api/contingencyGateway";
+import { useServersConfig } from "../hooks/useServersConfig";
 import { useSyncOverview } from "../hooks/useSyncOverview";
 import { resolvePendingAuthorityAction } from "../model/cloudActivationDomain";
 import { needsReturnToLocalCheck } from "../model/syncOverviewDomain";
@@ -60,10 +61,12 @@ import type {
   ReconciliationItem,
   ReconciliationListResponse,
   ReconciliationResolutionAction,
+  ServerKind,
   WriteAuthoritySnapshot,
 } from "../model/contingency.types";
 import { ActivateCloudDialog } from "../ui/ActivateCloudDialog";
 import { GuidedServerSwitchDialog } from "../ui/GuidedServerSwitchDialog";
+import { ServersConfigPanel } from "../ui/ServersConfigPanel";
 import { ServersOverviewPanel } from "../ui/ServersOverviewPanel";
 import { UncertainEntitiesPanel } from "../ui/UncertainEntitiesPanel";
 
@@ -94,7 +97,15 @@ export default function ContingencyManagementPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [switchDialogOpen, setSwitchDialogOpen] = useState(false);
-  const syncOverview = useSyncOverview(authority);
+  const [switchTarget, setSwitchTarget] = useState<ServerKind>("local");
+  const serversConfig = useServersConfig();
+  const localOnly = serversConfig.cloud?.mode === "LOCAL_ONLY";
+  const syncOverview = useSyncOverview(authority, localOnly);
+
+  const openSwitchDialog = (target: ServerKind) => {
+    setSwitchTarget(target);
+    setSwitchDialogOpen(true);
+  };
 
   // Diálogo de resolución de elemento en Bandeja de Conciliación
   const [selectedItem, setSelectedItem] = useState<ReconciliationItem | null>(
@@ -294,6 +305,7 @@ export default function ContingencyManagementPage() {
               onClick={() => {
                 void loadAll();
                 syncOverview.refresh();
+                serversConfig.refresh();
               }}
               disabled={loading || actionBusy}
             >
@@ -311,7 +323,13 @@ export default function ContingencyManagementPage() {
             <Button
               variant="contained"
               startIcon={<SwapHorizIcon />}
-              onClick={() => setSwitchDialogOpen(true)}
+              onClick={() =>
+                openSwitchDialog(
+                  serversConfig.servers?.activeKind === "local"
+                    ? "cloud"
+                    : "local",
+                )
+              }
             >
               Cambiar servidor
             </Button>
@@ -331,7 +349,14 @@ export default function ContingencyManagementPage() {
           </Alert>
         )}
 
-        <ServersOverviewPanel data={syncOverview} />
+        <ServersConfigPanel
+          data={serversConfig}
+          onSwitch={openSwitchDialog}
+          onEditLocal={() => openSwitchDialog("local")}
+          onChanged={syncOverview.refresh}
+        />
+
+        <ServersOverviewPanel data={syncOverview} localOnly={localOnly} />
 
         {/* 1. Servidor al que está conectada esta terminal */}
         <Paper
@@ -1023,7 +1048,12 @@ export default function ContingencyManagementPage() {
 
       <GuidedServerSwitchDialog
         open={switchDialogOpen}
+        initialKind={switchTarget}
         onClose={() => setSwitchDialogOpen(false)}
+        onRemembered={() => {
+          setSwitchDialogOpen(false);
+          void serversConfig.loadServers();
+        }}
         hasOpenShift={Boolean(currentShift)}
         currentIdentity={identity}
       />

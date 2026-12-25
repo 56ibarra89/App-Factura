@@ -2689,3 +2689,173 @@ test("resume local, nube y copia de datos según el servidor conectado", async (
     true,
   );
 });
+
+test("cada computadora recuerda el servidor local y la nube sin perder la dirección en uso", async () => {
+  const { default: ts } = await import("typescript");
+  const net = await import("node:net");
+  const load = (file, requireModule) => {
+    const exports = {};
+    new Function(
+      "require",
+      "exports",
+      ts.transpileModule(fs.readFileSync(path.join(projectRoot, file), "utf8"), {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          target: ts.ScriptTarget.ES2022,
+          esModuleInterop: true,
+        },
+      }).outputText,
+    )(requireModule, exports);
+    return exports;
+  };
+  const { resolveSavedServers, isServerKind } = load(
+    "electron/ipcSecurity.ts",
+    (mod) => (mod === "node:net" ? net : {}),
+  );
+  const local = "http://192.168.0.8:3000";
+  const cloud = "https://mi-nube.herokuapp.com";
+  const saved = (fields, active) =>
+    resolveSavedServers(fields === null ? null : JSON.stringify(fields), active);
+
+  // Instalaciones anteriores: sólo existe la dirección en uso.
+  assert.deepEqual(saved({ apiBaseUrl: local }, local), { localUrl: local, cloudUrl: null });
+  assert.deepEqual(saved({ apiBaseUrl: cloud }, cloud), { localUrl: null, cloudUrl: cloud });
+  assert.deepEqual(saved(null, null), { localUrl: null, cloudUrl: null });
+  assert.deepEqual(
+    saved({ localApiBaseUrl: local, cloudApiBaseUrl: cloud }, cloud),
+    { localUrl: local, cloudUrl: cloud },
+  );
+  // Un local con dominio propio no se confunde con la nube ya guardada.
+  assert.deepEqual(
+    saved({ cloudApiBaseUrl: cloud }, "https://caja.mi-negocio.com"),
+    { localUrl: "https://caja.mi-negocio.com", cloudUrl: cloud },
+  );
+  assert.deepEqual(
+    saved({ localApiBaseUrl: local, cloudApiBaseUrl: "http://nube.example.com" }, local),
+    { localUrl: local, cloudUrl: null },
+  );
+  assert.equal(isServerKind("cloud"), true);
+  assert.equal(isServerKind("apiBaseUrl"), false);
+
+  const os = await import("node:os");
+  const crypto = await import("node:crypto");
+  const { testServerConnection, writeServerConfig } = load("electron/serverSetup.ts", (mod) =>
+    mod === "node:fs"
+      ? { __esModule: true, default: fs, ...fs }
+      : mod === "node:crypto"
+        ? crypto
+        : { validateSetupApiBaseUrl: (value) => value },
+  );
+  const originalFetch = globalThis.fetch;
+  try {
+    // El servidor sólo autoriza la dirección web de desarrollo.
+    globalThis.fetch = async (_url, { headers }) =>
+      new Response(JSON.stringify({ status: "ok", database: "up" }), {
+        headers:
+          headers.Origin === "http://localhost:5173"
+            ? { "access-control-allow-origin": headers.Origin }
+            : {},
+      });
+    const tryFrom = async (appUrl) =>
+      (await testServerConnection(cloud, appUrl)).success;
+    assert.equal(await tryFrom("http://localhost:5173/#/admin"), true);
+    assert.equal(await tryFrom("http://localhost:9999/"), false);
+    assert.equal(await tryFrom("file:///C:/app/index.html"), true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "servidores-"));
+  try {
+    const file = path.join(dir, "runtime-config.json");
+    fs.writeFileSync(file, JSON.stringify({ apiBaseUrl: local, otro: 1 }));
+    writeServerConfig(file, { cloudApiBaseUrl: cloud });
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), {
+      apiBaseUrl: local,
+      otro: 1,
+      cloudApiBaseUrl: cloud,
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  // Recordar un enlace nunca cambia el servidor en uso.
+  const mainSource = fs.readFileSync(path.join(projectRoot, "electron/main.ts"), "utf8");
+  const remember = mainSource.slice(
+    mainSource.indexOf("'config:remember-server'"),
+    mainSource.indexOf("'config:test-server'"),
+  );
+  assert.ok(remember.length > 100);
+  assert.doesNotMatch(remember, /runtimeApiBaseUrl =|\bapiBaseUrl: /);
+  assert.doesNotMatch(
+    fs.readFileSync(path.join(modulesRoot, "contingency/api/rememberCloudAddress.ts"), "utf8"),
+    /saveServer/,
+  );
+});
+
+test("explica la prueba de la nube, el envío completo y el modo solo local", async () => {
+  const { default: ts } = await import("typescript");
+  const load = (file, modules = {}) => {
+    const exports = {};
+    new Function(
+      "require",
+      "exports",
+      ts.transpileModule(fs.readFileSync(path.join(modulesRoot, file), "utf8"), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      }).outputText,
+    )((mod) => modules[mod] ?? {}, exports);
+    return exports;
+  };
+  const {
+    canReuseSavedKey,
+    describeCloudTest,
+    describeFullSend,
+    resolveCloudConfirmation,
+  } = load("contingency/model/cloudConnectionDomain.ts");
+
+  const result = (plan, warnings = []) =>
+    describeCloudTest({ url: "https://nube.example.com", plan, warnings });
+  assert.match(result("FULL_SEND")[0].text, /se le enviarán todos los datos/);
+  assert.match(result("CONTINUE")[0].text, /sin enviar todo otra vez/);
+  assert.deepEqual(
+    result("FULL_SEND", ["PIN_NOT_SHARED", "CLOUD_HAS_PREVIOUS_DATA"]).map(
+      (message) => message.severity,
+    ),
+    ["success", "warning", "warning"],
+  );
+
+  const send = (phase, counts = {}) =>
+    describeFullSend({ phase, startedAt: "", pendingCount: 0, failedCount: 0, ...counts });
+  assert.equal(send("PREPARING").inProgress, true);
+  assert.match(send("SENDING", { pendingCount: 1 }).text, /1 dato pendiente\./);
+  assert.equal(send("NEEDS_ATTENTION", { failedCount: 2 }).severity, "error");
+  assert.equal(send("DONE"), null);
+  assert.equal(describeFullSend(null), null);
+
+  assert.equal(resolveCloudConfirmation("PREVIOUS_CLOUD_UNREACHABLE"), "previous-cloud");
+  assert.equal(resolveCloudConfirmation("CLOUD_HAS_UNSENT_CHANGES"), "unsent-changes");
+  assert.equal(resolveCloudConfirmation("PREVIOUS_CLOUD_ACTIVE"), null);
+
+  const connection = { url: "https://nube.example.com", keyConfigured: true };
+  assert.equal(canReuseSavedKey(connection, "nube.example.com/"), true);
+  assert.equal(canReuseSavedKey(connection, "https://otra.example.com"), false);
+  assert.equal(canReuseSavedKey({ ...connection, keyConfigured: false }, connection.url), false);
+  assert.equal(canReuseSavedKey(null, ""), false);
+
+  const { findServerKindMismatch } = load("contingency/model/serverTransitionDomain.ts");
+  assert.match(findServerKindMismatch("local", { nodeRole: "receiver" }), /es de la nube/);
+  assert.match(findServerKindMismatch("cloud", { nodeRole: "sender" }), /servidor local/);
+  assert.equal(findServerKindMismatch("cloud", { nodeRole: "receiver" }), null);
+  assert.equal(findServerKindMismatch("local", null), null);
+
+  const { buildSyncOverview } = load("contingency/model/syncOverviewDomain.ts");
+  const localOnly = buildSyncOverview({
+    authority: { nodeRole: "sender", operationalMode: "local", writeEnabled: true },
+    status: null,
+    peer: null,
+    peerFailed: true,
+    localOnly: true,
+  });
+  assert.equal(localOnly.local.color, "success");
+  assert.equal(localOnly.cloud.label, "No se usa");
+  assert.equal(localOnly.sync.color, "info");
+});

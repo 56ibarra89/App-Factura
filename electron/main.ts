@@ -24,10 +24,13 @@ import {
   buildElectronCspHeader,
   configuredApiOrigin,
   getApiBaseUrlOverride,
+  isServerKind,
   resolveRuntimeApiBaseUrl,
+  resolveSavedServers,
   validateDeviceName,
   validatePrintPayload,
   validatePrinterTarget,
+  validateSetupApiBaseUrl,
 } from './ipcSecurity'
 import { testServerConnection, writeServerConfig } from './serverSetup'
 
@@ -64,19 +67,21 @@ function isTrustedIpcSender(
   )
 }
 
-function loadRuntimeApiBaseUrl(configFilePath: string): string | null {
-  let configFileContent: string | null = null
+function readRuntimeConfig(configFilePath: string): string | null {
   try {
     if (fs.existsSync(configFilePath)) {
-      configFileContent = fs.readFileSync(configFilePath, 'utf8')
+      return fs.readFileSync(configFilePath, 'utf8')
     }
   } catch (error) {
     console.warn('[Main] No se pudo leer runtime-config.json:', error)
   }
+  return null
+}
 
+function loadRuntimeApiBaseUrl(configFilePath: string): string | null {
   return resolveRuntimeApiBaseUrl({
     env: process.env,
-    configFileContent,
+    configFileContent: readRuntimeConfig(configFilePath),
     builtInUrl: import.meta.env.VITE_API_BASE_URL,
   })
 }
@@ -160,23 +165,58 @@ app.whenReady().then(() => {
 
   ipcMain.handle('config:get-server-setup', (event) =>
     isTrustedIpcSender(event)
-      ? { apiBaseUrl: runtimeApiBaseUrl ?? '', managed: managedApiUrl !== null }
+      ? {
+          apiBaseUrl: runtimeApiBaseUrl ?? '',
+          managed: managedApiUrl !== null,
+          ...resolveSavedServers(readRuntimeConfig(configFilePath), runtimeApiBaseUrl),
+        }
       : null,
   )
 
-  ipcMain.handle('config:test-server', (event, address: unknown) => {
-    if (!isTrustedIpcSender(event) || managedApiUrl) return deniedIpcResult
-    return testServerConnection(address)
+  // Recuerda una dirección sin cambiar el servidor en uso. Quitar la nube la deja sin dirección.
+  ipcMain.handle('config:remember-server', (event, kind: unknown, address: unknown) => {
+    if (!isTrustedIpcSender(event) || managedApiUrl || !isServerKind(kind)) return deniedIpcResult
+    const apiBaseUrl = address === null ? null : validateSetupApiBaseUrl(address)
+    if (!apiBaseUrl && (address !== null || kind === 'local')) {
+      return { success: false, error: 'Ingresa una dirección local válida o una URL HTTPS.' }
+    }
+    try {
+      writeServerConfig(
+        configFilePath,
+        kind === 'cloud'
+          ? { cloudApiBaseUrl: apiBaseUrl }
+          : { localApiBaseUrl: apiBaseUrl ?? undefined },
+      )
+      return { success: true }
+    } catch (error) {
+      console.error('[Main] No se pudo guardar la dirección del servidor:', error)
+      return { success: false, error: 'No se pudo guardar la dirección en esta terminal.' }
+    }
   })
 
-  ipcMain.handle('config:save-server', async (event, address: unknown) => {
+  ipcMain.handle('config:test-server', (event, address: unknown) => {
     if (!isTrustedIpcSender(event) || managedApiUrl) return deniedIpcResult
-    const connection = await testServerConnection(address)
+    return testServerConnection(address, event.sender.getURL())
+  })
+
+  ipcMain.handle('config:save-server', async (event, address: unknown, kind: unknown) => {
+    if (!isTrustedIpcSender(event) || managedApiUrl || !isServerKind(kind)) return deniedIpcResult
+    const connection = await testServerConnection(address, event.sender.getURL())
     if (!connection.success) return connection
     if (!isTrustedIpcSender(event) || managedApiUrl) return deniedIpcResult
 
     try {
-      writeServerConfig(configFilePath, connection.apiBaseUrl)
+      // Conserva la otra dirección aunque el archivo venga de una versión que sólo guardaba una.
+      const saved = resolveSavedServers(readRuntimeConfig(configFilePath), runtimeApiBaseUrl)
+      const next = {
+        ...saved,
+        [kind === 'cloud' ? 'cloudUrl' : 'localUrl']: connection.apiBaseUrl,
+      }
+      writeServerConfig(configFilePath, {
+        apiBaseUrl: connection.apiBaseUrl,
+        ...(next.localUrl ? { localApiBaseUrl: next.localUrl } : {}),
+        ...(next.cloudUrl ? { cloudApiBaseUrl: next.cloudUrl } : {}),
+      })
       runtimeApiBaseUrl = connection.apiBaseUrl
       apiOrigin = configuredApiOrigin(runtimeApiBaseUrl)
       encryptedToken = null

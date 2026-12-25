@@ -47,7 +47,26 @@ async function fetchServerIdentityOptional(
   }
 }
 
-export async function testServerConnection(value: unknown) {
+/**
+ * En desarrollo la ventana se carga desde una dirección web y el servidor puede rechazarla por su
+ * origen, aunque responda a esta prueba nativa. La aplicación instalada no envía origen.
+ */
+async function rejectsAppOrigin(
+  apiBaseUrl: string,
+  appUrl: string,
+): Promise<boolean> {
+  if (!/^https?:/.test(appUrl)) return false;
+  const { origin } = new URL(appUrl);
+  const response = await fetch(`${apiBaseUrl}/health/ready`, {
+    redirect: "error",
+    signal: AbortSignal.timeout(5000),
+    headers: { Accept: "application/json", Origin: origin },
+  });
+  const allowed = response.headers.get("access-control-allow-origin");
+  return allowed !== origin && allowed !== "*";
+}
+
+export async function testServerConnection(value: unknown, appUrl = "") {
   const apiBaseUrl = validateSetupApiBaseUrl(value);
   if (!apiBaseUrl) {
     return { success: false, error: "Ingresa una dirección local válida o una URL HTTPS." } as const;
@@ -65,6 +84,12 @@ export async function testServerConnection(value: unknown) {
 
     const body = await response.json();
     if (body?.status === "ok" && body?.database === "up") {
+      if (await rejectsAppOrigin(apiBaseUrl, appUrl)) {
+        return {
+          success: false,
+          error: "El servidor responde, pero no autoriza a este programa. Agrega su origen en CORS_ORIGINS de ese servidor.",
+        } as const;
+      }
       const serverInfo = await fetchServerIdentityOptional(apiBaseUrl);
       return {
         success: true,
@@ -79,7 +104,13 @@ export async function testServerConnection(value: unknown) {
   return { success: false, error: "La dirección no devolvió el estado esperado de App-Factura." } as const;
 }
 
-export function writeServerConfig(filePath: string, apiBaseUrl: string): void {
+export interface ServerConfigFields {
+  apiBaseUrl?: string;
+  localApiBaseUrl?: string;
+  cloudApiBaseUrl?: string | null;
+}
+
+export function writeServerConfig(filePath: string, changes: ServerConfigFields): void {
   let existing: unknown;
   try {
     existing = JSON.parse(fs.readFileSync(filePath, "utf8"));
@@ -93,7 +124,7 @@ export function writeServerConfig(filePath: string, apiBaseUrl: string): void {
     : {};
   const tempPath = `${filePath}.${randomUUID()}.tmp`;
   try {
-    fs.writeFileSync(tempPath, JSON.stringify({ ...fields, apiBaseUrl }, null, 2), "utf8");
+    fs.writeFileSync(tempPath, JSON.stringify({ ...fields, ...changes }, null, 2), "utf8");
     fs.renameSync(tempPath, filePath);
   } finally {
     fs.rmSync(tempPath, { force: true });

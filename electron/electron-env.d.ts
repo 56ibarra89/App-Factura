@@ -74,9 +74,21 @@ interface Window {
   runtimeConfig?: {
     getApiBaseUrlSync: () => string;
     getApiBaseUrl: () => Promise<string>;
-    getServerSetup: () => Promise<{ apiBaseUrl: string; managed: boolean } | null>;
+    getServerSetup: () => Promise<{
+      apiBaseUrl: string;
+      managed: boolean;
+      localUrl: string | null;
+      cloudUrl: string | null;
+    } | null>;
     testServer: (address: string) => Promise<ServerSetupResult>;
-    saveServer: (address: string) => Promise<ServerSetupResult>;
+    saveServer: (
+      address: string,
+      kind: "local" | "cloud",
+    ) => Promise<ServerSetupResult>;
+    rememberServer: (
+      kind: "local" | "cloud",
+      address: string | null,
+    ) => Promise<{ success: true } | { success: false; error: string }>;
   };
 }
 

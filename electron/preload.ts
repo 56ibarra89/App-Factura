@@ -38,5 +38,8 @@ contextBridge.exposeInMainWorld("runtimeConfig", {
     ipcRenderer.invoke("config:get-api-base-url") as Promise<string>,
   getServerSetup: () => ipcRenderer.invoke("config:get-server-setup"),
   testServer: (address: string) => ipcRenderer.invoke("config:test-server", address),
-  saveServer: (address: string) => ipcRenderer.invoke("config:save-server", address),
+  saveServer: (address: string, kind: "local" | "cloud") =>
+    ipcRenderer.invoke("config:save-server", address, kind),
+  rememberServer: (kind: "local" | "cloud", address: string | null) =>
+    ipcRenderer.invoke("config:remember-server", kind, address),
 });

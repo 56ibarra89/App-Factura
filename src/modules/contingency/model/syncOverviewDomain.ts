@@ -113,8 +113,10 @@ export function buildSyncOverview(params: {
   status: SyncStatus | null;
   peer: SyncPeerStatus | null;
   peerFailed: boolean;
+  /** El negocio eligió trabajar sin nube: no es un problema que haya que revisar. */
+  localOnly?: boolean;
 }): SyncOverview {
-  const { authority, status, peer, peerFailed } = params;
+  const { authority, status, peer, peerFailed, localOnly = false } = params;
   const base: SyncOverview = {
     sync: CHECKING,
     local: CHECKING,
@@ -152,6 +154,23 @@ export function buildSyncOverview(params: {
               detail: "Lo pendiente de enviar solo se ve desde el servidor local.",
             },
       lastSyncAt: received[received.length - 1] ?? null,
+    };
+  }
+
+  if (localOnly) {
+    return {
+      ...base,
+      local: describeLocal(authority),
+      sync: {
+        label: "Sin copia en la nube",
+        color: "info",
+        detail: "Al agregar una nube se le envían todos los datos.",
+      },
+      cloud: {
+        label: "No se usa",
+        color: "info",
+        detail: "El negocio trabaja solo con el servidor local.",
+      },
     };
   }
 
