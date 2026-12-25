@@ -50,7 +50,9 @@ import { PageHeader } from "../../../shared/ui";
 import { useCaja } from "../../cash-register";
 import { checkBackendHealthApi } from "../../health";
 import { contingencyGateway } from "../api/contingencyGateway";
+import { useSyncOverview } from "../hooks/useSyncOverview";
 import { resolvePendingAuthorityAction } from "../model/cloudActivationDomain";
+import { needsReturnToLocalCheck } from "../model/syncOverviewDomain";
 import type {
   CutoverVerificationReport,
   LocalPrinterVerificationItem,
@@ -62,6 +64,7 @@ import type {
 } from "../model/contingency.types";
 import { ActivateCloudDialog } from "../ui/ActivateCloudDialog";
 import { GuidedServerSwitchDialog } from "../ui/GuidedServerSwitchDialog";
+import { ServersOverviewPanel } from "../ui/ServersOverviewPanel";
 import { UncertainEntitiesPanel } from "../ui/UncertainEntitiesPanel";
 
 export default function ContingencyManagementPage() {
@@ -91,6 +94,7 @@ export default function ContingencyManagementPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [switchDialogOpen, setSwitchDialogOpen] = useState(false);
+  const syncOverview = useSyncOverview(authority);
 
   // Diálogo de resolución de elemento en Bandeja de Conciliación
   const [selectedItem, setSelectedItem] = useState<ReconciliationItem | null>(
@@ -112,7 +116,7 @@ export default function ContingencyManagementPage() {
     setLoading(true);
     setErrorMessage(null);
     try {
-      const [statusSnap, serverInfo, ready, reconList, cutoverRep] =
+      const [statusSnap, serverInfo, ready, reconList] =
         await Promise.all([
           contingencyGateway.getAuthorityStatus().catch((err: unknown) => {
             setErrorMessage(err instanceof Error ? err.message : "No se pudo consultar el estado de autoridad.");
@@ -121,8 +125,10 @@ export default function ContingencyManagementPage() {
           probeServerIdentity(baseUrl, 4000),
           baseUrl ? checkBackendHealthApi() : Promise.resolve(false),
           contingencyGateway.listReconciliation().catch(() => null),
-          contingencyGateway.getCutoverVerification().catch(() => null),
         ]);
+      const cutoverRep = needsReturnToLocalCheck(statusSnap)
+        ? await contingencyGateway.getCutoverVerification().catch(() => null)
+        : null;
       setAuthority(statusSnap);
       setIdentity(serverInfo);
       setReachable(ready);
@@ -255,10 +261,7 @@ export default function ContingencyManagementPage() {
   const connection = describeServerConnection(baseUrl, identity, reachable);
   const isReceiverNode = authority?.nodeRole === "receiver";
   const pendingAction = resolvePendingAuthorityAction(authority);
-  const isLocalRecovery =
-    !isReceiverNode &&
-    (authority?.operationalMode === "recovery" ||
-      authority?.operationalMode === "fenced_isolated");
+  const isLocalRecovery = needsReturnToLocalCheck(authority);
 
   return (
     <Box
@@ -288,7 +291,10 @@ export default function ContingencyManagementPage() {
               startIcon={
                 loading ? <CircularProgress size={16} /> : <RefreshIcon />
               }
-              onClick={() => void loadAll()}
+              onClick={() => {
+                void loadAll();
+                syncOverview.refresh();
+              }}
               disabled={loading || actionBusy}
             >
               Actualizar
@@ -325,7 +331,9 @@ export default function ContingencyManagementPage() {
           </Alert>
         )}
 
-        {/* 1. Estado del servidor actualmente conectado */}
+        <ServersOverviewPanel data={syncOverview} />
+
+        {/* 1. Servidor al que está conectada esta terminal */}
         <Paper
           elevation={0}
           sx={{
@@ -351,7 +359,7 @@ export default function ContingencyManagementPage() {
                 sx={{ mb: 1 }}
               >
                 <Typography variant="h6" fontWeight={800}>
-                  {formatServerHostLabel(baseUrl)}
+                  Esta computadora usa: {formatServerHostLabel(baseUrl)}
                 </Typography>
                 <Chip
                   color={connection.color}
@@ -659,7 +667,7 @@ export default function ContingencyManagementPage() {
         </Paper>
 
         {/* 3. Verificación previa al Corte Coordinado y Regreso a Local (Fase 6) */}
-        {cutover && !isReceiverNode && (
+        {cutover && isLocalRecovery && (
           <Paper
             elevation={0}
             sx={{

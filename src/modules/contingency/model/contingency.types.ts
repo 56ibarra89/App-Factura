@@ -31,6 +31,39 @@ export interface WriteAuthoritySnapshot {
   diskFenceActive: boolean;
 }
 
+export type SyncSenderHealth =
+  | "DISABLED"
+  | "IDLE_UP_TO_DATE"
+  | "SENDING_BACKLOG"
+  | "RETRYING_TRANSIENT"
+  | "BLOCKED_BY_FAILED_EVENT";
+
+/** Cola de envío y recepción del servidor conectado (`GET /sync/status`). */
+export interface SyncStatus {
+  role: "sender" | "receiver" | "bidirectional";
+  outbox: {
+    remoteConfigured: boolean;
+    pendingCount: number;
+    failedCount: number;
+    oldestPendingAt: string | null;
+    lastConfirmedAt: string | null;
+    senderHealth: SyncSenderHealth;
+  };
+  checkpoints: Array<{
+    lastBatchReceivedAt: string | null;
+    lastError: string | null;
+  }>;
+}
+
+/** Estado de la nube consultado por el servidor local (`GET /sync/peer`). */
+export interface SyncPeerStatus {
+  configured: boolean;
+  reachable: boolean;
+  operationalMode: ServerOperationalMode | null;
+  writeEnabled: boolean | null;
+  checkedAt: string;
+}
+
 export type LocalIsolationMethod =
   | "API_FENCED_VERIFIED"
   | "PHYSICAL_POWER_OFF_ATTESTED";

@@ -2591,3 +2591,101 @@ test("los avisos de talonarios cuentan las facturas y el vencimiento en horario 
   assert.match(messages([range(), reserved], "2027-12-01T18:00:00Z")[0], /vence en 30 días/);
   assert.deepEqual(messages([range(), reserved], "2027-11-30T18:00:00Z"), []);
 });
+
+test("resume local, nube y copia de datos según el servidor conectado", async () => {
+  const { default: ts } = await import("typescript");
+  const source = fs.readFileSync(
+    path.join(modulesRoot, "contingency/model/syncOverviewDomain.ts"),
+    "utf8",
+  );
+  const domain = {};
+  new Function(
+    "exports",
+    ts.transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText,
+  )(domain);
+  const { buildSyncOverview, needsReturnToLocalCheck } = domain;
+
+  const local = {
+    nodeRole: "sender",
+    operationalMode: "local",
+    writeEnabled: true,
+  };
+  const cloud = {
+    nodeRole: "receiver",
+    operationalMode: "read_only_query",
+    writeEnabled: false,
+  };
+  const status = (outbox = {}, checkpoints = []) => ({
+    checkpoints,
+    outbox: {
+      remoteConfigured: true,
+      pendingCount: 0,
+      failedCount: 0,
+      lastConfirmedAt: "2026-12-25T19:05:10.000Z",
+      senderHealth: "IDLE_UP_TO_DATE",
+      ...outbox,
+    },
+  });
+  const peer = {
+    configured: true,
+    reachable: true,
+    operationalMode: "read_only_query",
+    writeEnabled: false,
+  };
+  const build = (overrides) =>
+    buildSyncOverview({
+      authority: local,
+      status: status(),
+      peer,
+      peerFailed: false,
+      ...overrides,
+    });
+
+  const healthy = build({});
+  assert.equal(healthy.sync.label, "Todo copiado");
+  assert.equal(healthy.local.color, "success");
+  assert.equal(healthy.cloud.label, "Disponible · Solo consulta");
+  assert.equal(healthy.lastSyncAt, "2026-12-25T19:05:10.000Z");
+
+  const offline = build({
+    peer: { ...peer, reachable: false },
+    status: status({ pendingCount: 1, senderHealth: "RETRYING_TRANSIENT" }),
+  });
+  assert.equal(offline.cloud.label, "Sin conexión");
+  assert.match(offline.sync.detail, /^1 cambio en espera/);
+  assert.equal(offline.canRetry, false);
+
+  const blocked = build({ status: status({ failedCount: 1, pendingCount: 3 }) });
+  assert.equal(blocked.sync.color, "error");
+  assert.equal(blocked.canRetry, true);
+  assert.equal(build({ peer: null }).cloud.label, "Consultando…");
+  assert.equal(
+    build({ peer: null, peerFailed: true }).cloud.label,
+    "No se pudo comprobar",
+  );
+
+  // Desde la nube nunca se afirma que el local esté al día.
+  const fromCloud = build({
+    authority: cloud,
+    status: status({}, [
+      { lastBatchReceivedAt: "2026-12-24T10:00:00.000Z", lastError: null },
+      { lastBatchReceivedAt: "2026-12-25T10:00:00.000Z", lastError: null },
+    ]),
+  });
+  assert.equal(fromCloud.local.label, "No se puede comprobar desde aquí");
+  assert.notEqual(fromCloud.sync.color, "success");
+  assert.equal(fromCloud.lastSyncAt, "2026-12-25T10:00:00.000Z");
+
+  assert.equal(needsReturnToLocalCheck(local), false);
+  assert.equal(needsReturnToLocalCheck(cloud), false);
+  assert.equal(needsReturnToLocalCheck(null), false);
+  assert.equal(
+    needsReturnToLocalCheck({ ...local, operationalMode: "recovery" }),
+    true,
+  );
+});

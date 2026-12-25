@@ -9,6 +9,8 @@ import type {
   ReconciliationItem,
   ReconciliationListResponse,
   ReconciliationResolutionAction,
+  SyncPeerStatus,
+  SyncStatus,
   UncertainEntity,
   WriteAuthoritySnapshot,
 } from "../model/contingency.types";
@@ -61,7 +63,57 @@ function validateReadinessReport(raw: unknown): ContingencyReadinessReport {
   return report;
 }
 
+function validateSyncStatus(raw: unknown): SyncStatus {
+  const status = raw as SyncStatus | null;
+  if (
+    !status ||
+    typeof status.outbox?.pendingCount !== "number" ||
+    typeof status.outbox.failedCount !== "number" ||
+    !Array.isArray(status.checkpoints)
+  ) {
+    throw new Error("Respuesta inválida del estado de sincronización.");
+  }
+  return status;
+}
+
+function validateSyncPeer(raw: unknown): SyncPeerStatus {
+  const peer = raw as SyncPeerStatus | null;
+  if (
+    !peer ||
+    typeof peer.configured !== "boolean" ||
+    typeof peer.reachable !== "boolean"
+  ) {
+    throw new Error("Respuesta inválida del estado de la nube.");
+  }
+  return peer;
+}
+
 export const contingencyGateway = {
+  getSyncStatus(): Promise<SyncStatus> {
+    return apiClient("/sync/status", {
+      trackUserActivity: false,
+      validateResponse: validateSyncStatus,
+    });
+  },
+
+  /** La nube puede tardar en despertar; el servidor local espera hasta 20 s. */
+  getSyncPeer(): Promise<SyncPeerStatus> {
+    return apiClient("/sync/peer", {
+      timeoutMs: 25_000,
+      trackUserActivity: false,
+      validateResponse: validateSyncPeer,
+    });
+  },
+
+  /** Vuelve a encolar los cambios con error y los envía a la nube. */
+  retrySync(): Promise<{ requeued: number; confirmedCount: number }> {
+    return apiClient("/sync/retry-failed", {
+      method: "POST",
+      trackUserActivity: true,
+      body: JSON.stringify({}),
+    });
+  },
+
   getAuthorityStatus(): Promise<WriteAuthoritySnapshot> {
     return apiClient("/contingency/status", {
       trackUserActivity: false,
