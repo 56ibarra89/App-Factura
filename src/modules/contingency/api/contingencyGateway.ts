@@ -94,6 +94,7 @@ function validateSyncPeer(raw: unknown): SyncPeerStatus {
 const CLOUD_MODES = [
   "LOCAL_AND_CLOUD",
   "LOCAL_ONLY",
+  "CLOUD_ONLY",
   "NOT_CONFIGURED",
   "UNREADABLE",
 ];
@@ -115,7 +116,7 @@ function validateCloudTest(raw: unknown): CloudConnectionTest {
   if (
     !result ||
     typeof result.url !== "string" ||
-    !["CONTINUE", "FULL_SEND"].includes(result.plan) ||
+    !["CONTINUE", "FULL_SEND", "BRING_FROM_CLOUD"].includes(result.plan) ||
     !Array.isArray(result.warnings)
   ) {
     throw new Error("Respuesta inválida de la prueba de la nube.");
@@ -135,7 +136,7 @@ export const contingencyGateway = {
   },
 
   getCloudAddress(): Promise<{
-    mode: "LOCAL_AND_CLOUD" | "LOCAL_ONLY" | null;
+    mode: "LOCAL_AND_CLOUD" | "LOCAL_ONLY" | "CLOUD_ONLY" | null;
     url: string | null;
   }> {
     return apiClient("/sync/cloud/address", { trackUserActivity: false });
@@ -179,6 +180,49 @@ export const contingencyGateway = {
   restartFullSend(): Promise<CloudConnection> {
     return apiClient("/sync/cloud/full-send", {
       method: "POST",
+      trackUserActivity: true,
+      body: JSON.stringify({}),
+      validateResponse: validateCloudConnection,
+    });
+  },
+
+  /** Entrega la venta a la nube. En una nube sin servidor local, empieza a vender. */
+  switchToCloudOnly(): Promise<CloudConnection> {
+    return apiClient("/sync/cloud/cloud-only", {
+      method: "POST",
+      timeoutMs: CLOUD_CHANGE_TIMEOUT_MS,
+      trackUserActivity: true,
+      body: JSON.stringify({}),
+      validateResponse: validateCloudConnection,
+    });
+  },
+
+  cancelCloudOnly(options: {
+    confirmPreviousCloudIdle?: boolean;
+  }): Promise<CloudConnection> {
+    return apiClient("/sync/cloud/cloud-only/cancel", {
+      method: "POST",
+      timeoutMs: CLOUD_CHANGE_TIMEOUT_MS,
+      trackUserActivity: true,
+      body: JSON.stringify(options),
+      validateResponse: validateCloudConnection,
+    });
+  },
+
+  bringFromCloud(form: CloudConnectionForm): Promise<CloudConnection> {
+    return apiClient("/sync/cloud/return-to-local", {
+      method: "POST",
+      timeoutMs: CLOUD_CHANGE_TIMEOUT_MS,
+      trackUserActivity: true,
+      body: JSON.stringify(form),
+      validateResponse: validateCloudConnection,
+    });
+  },
+
+  finishReturnToLocal(): Promise<CloudConnection> {
+    return apiClient("/sync/cloud/return-to-local/finish", {
+      method: "POST",
+      timeoutMs: CLOUD_CHANGE_TIMEOUT_MS,
       trackUserActivity: true,
       body: JSON.stringify({}),
       validateResponse: validateCloudConnection,

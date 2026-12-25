@@ -100,7 +100,8 @@ export default function ContingencyManagementPage() {
   const [switchTarget, setSwitchTarget] = useState<ServerKind>("local");
   const serversConfig = useServersConfig();
   const localOnly = serversConfig.cloud?.mode === "LOCAL_ONLY";
-  const syncOverview = useSyncOverview(authority, localOnly);
+  const cloudOnly = serversConfig.cloud?.mode === "CLOUD_ONLY";
+  const syncOverview = useSyncOverview(authority, localOnly, cloudOnly);
 
   const openSwitchDialog = (target: ServerKind) => {
     setSwitchTarget(target);
@@ -272,7 +273,8 @@ export default function ContingencyManagementPage() {
   const connection = describeServerConnection(baseUrl, identity, reachable);
   const isReceiverNode = authority?.nodeRole === "receiver";
   const pendingAction = resolvePendingAuthorityAction(authority);
-  const isLocalRecovery = needsReturnToLocalCheck(authority);
+  // En «Solo nube» el regreso se hace desde «Configurar servidores», con la copia completa.
+  const isLocalRecovery = !cloudOnly && needsReturnToLocalCheck(authority);
 
   return (
     <Box
@@ -353,10 +355,17 @@ export default function ContingencyManagementPage() {
           data={serversConfig}
           onSwitch={openSwitchDialog}
           onEditLocal={() => openSwitchDialog("local")}
-          onChanged={syncOverview.refresh}
+          onChanged={() => {
+            void loadAll();
+            syncOverview.refresh();
+          }}
         />
 
-        <ServersOverviewPanel data={syncOverview} localOnly={localOnly} />
+        <ServersOverviewPanel
+          data={syncOverview}
+          localOnly={localOnly}
+          cloudOnly={cloudOnly}
+        />
 
         {/* 1. Servidor al que está conectada esta terminal */}
         <Paper

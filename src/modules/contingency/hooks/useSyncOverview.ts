@@ -17,6 +17,7 @@ const QUEUE_REFRESH_MS = 15_000;
 export function useSyncOverview(
   authority: WriteAuthoritySnapshot | null,
   localOnly = false,
+  cloudOnly = false,
 ) {
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [peer, setPeer] = useState<SyncPeerStatus | null>(null);
@@ -89,6 +90,7 @@ export function useSyncOverview(
       peer,
       peerFailed,
       localOnly,
+      cloudOnly,
     }),
     peerCheckedAt: peer?.checkedAt ?? null,
     statusError,

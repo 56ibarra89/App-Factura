@@ -73,6 +73,8 @@ export function CloudConnectionDialog({
     setPreviousIdle(false);
   };
 
+  const bringsFromCloud = test?.plan === "BRING_FROM_CLOUD";
+
   const run = async (action: "test" | "save") => {
     setBusy(action);
     setError("");
@@ -87,10 +89,12 @@ export function CloudConnectionDialog({
         setTest(result);
         return;
       }
-      const saved = await contingencyGateway.saveCloudConnection({
-        ...form,
-        ...(previousIdle ? { confirmPreviousCloudIdle: true } : {}),
-      });
+      const saved = bringsFromCloud
+        ? await contingencyGateway.bringFromCloud(form)
+        : await contingencyGateway.saveCloudConnection({
+            ...form,
+            ...(previousIdle ? { confirmPreviousCloudIdle: true } : {}),
+          });
       setToken("");
       onSaved(saved);
     } catch (err) {
@@ -151,7 +155,7 @@ export function CloudConnectionDialog({
                 {message.text}
               </Alert>
             ))}
-          {test && terminalProblem && (
+          {test && !bringsFromCloud && terminalProblem && (
             <Alert severity="warning">
               Recibirá la copia, pero este equipo no podría usar la nube si el
               local falla. {terminalProblem}
@@ -188,7 +192,7 @@ export function CloudConnectionDialog({
           disabled={Boolean(busy) || !test || (askPrevious && !previousIdle)}
           startIcon={busy === "save" ? <CircularProgress size={16} /> : undefined}
         >
-          Guardar
+          {bringsFromCloud ? "Traer todo" : "Guardar"}
         </Button>
       </DialogActions>
     </Dialog>

@@ -56,9 +56,11 @@ const dateLabel = (value: string | null) =>
 export function ServersOverviewPanel({
   data,
   localOnly,
+  cloudOnly,
 }: {
   data: ReturnType<typeof useSyncOverview>;
   localOnly: boolean;
+  cloudOnly: boolean;
 }) {
   const { overview, peerCheckedAt, statusError, retrying, retry } = data;
   const lastSync = dateLabel(overview.lastSyncAt);
@@ -80,7 +82,9 @@ export function ServersOverviewPanel({
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         {localOnly
           ? "Todo se guarda en el servidor local."
-          : "Los cambios que haces en el servidor local se copian solos a la nube; no necesitas hacerlos dos veces."}
+          : cloudOnly
+            ? "Todo se guarda en la nube."
+            : "Los cambios que haces en el servidor local se copian solos a la nube; no necesitas hacerlos dos veces."}
       </Typography>
       {statusError && (
         <Alert severity="error" sx={{ mb: 2 }}>

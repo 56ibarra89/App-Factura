@@ -25,6 +25,12 @@ const CHECKING: OverviewState = {
   detail: "Esperando respuesta.",
 };
 
+const CLOUD_ONLY_SYNC: OverviewState = {
+  label: "Sin copia en el local",
+  color: "info",
+  detail: "Los datos están en la nube. Se traen al volver a usar el local.",
+};
+
 const changes = (count: number) =>
   count === 1 ? "1 cambio" : `${count} cambios`;
 
@@ -37,6 +43,13 @@ function describeCloud(
       label: "Operando por emergencia",
       color: "warning",
       detail: "La nube está recibiendo las ventas en lugar del local.",
+    };
+  }
+  if (mode === "cloud_primary" && writeEnabled) {
+    return {
+      label: "Funcionando · Única que vende",
+      color: "success",
+      detail: "Aquí se vende y se configura todo.",
     };
   }
   if (mode === "read_only_query") {
@@ -115,8 +128,17 @@ export function buildSyncOverview(params: {
   peerFailed: boolean;
   /** El negocio eligió trabajar sin nube: no es un problema que haya que revisar. */
   localOnly?: boolean;
+  /** Vende la nube: que el local esté bloqueado es lo esperado. */
+  cloudOnly?: boolean;
 }): SyncOverview {
-  const { authority, status, peer, peerFailed, localOnly = false } = params;
+  const {
+    authority,
+    status,
+    peer,
+    peerFailed,
+    localOnly = false,
+    cloudOnly = false,
+  } = params;
   const base: SyncOverview = {
     sync: CHECKING,
     local: CHECKING,
@@ -127,6 +149,18 @@ export function buildSyncOverview(params: {
   if (!authority) return base;
 
   if (authority.nodeRole === "receiver") {
+    if (authority.operationalMode === "cloud_primary") {
+      return {
+        ...base,
+        cloud: describeCloud(authority.operationalMode, authority.writeEnabled),
+        local: {
+          label: "No se usa",
+          color: "info",
+          detail: "El negocio trabaja solo con la nube.",
+        },
+        sync: CLOUD_ONLY_SYNC,
+      };
+    }
     const received = (status?.checkpoints ?? [])
       .map((item) => item.lastBatchReceivedAt)
       .filter((value): value is string => Boolean(value))
@@ -195,6 +229,19 @@ export function buildSyncOverview(params: {
               detail: "Revisa internet. El local puede seguir trabajando.",
             }
           : describeCloud(peer.operationalMode, peer.writeEnabled);
+
+  if (cloudOnly) {
+    return {
+      ...base,
+      sync: CLOUD_ONLY_SYNC,
+      local: {
+        label: "Conectado · No vende",
+        color: "info",
+        detail: "Está bloqueado porque el negocio vende en la nube.",
+      },
+      cloud,
+    };
+  }
 
   return {
     sync: status ? describeSending(status) : CHECKING,

@@ -4,6 +4,7 @@ export type ServerOperationalMode =
   | "local"
   | "read_only_query"
   | "contingency"
+  | "cloud_primary"
   | "recovery"
   | "fenced_isolated"
   | "uncertain_blocked"
@@ -93,11 +94,12 @@ export function describeServerConnection(
   if (mode === "read_only_query") {
     return { label: local ? "Servidor local conectado · Solo consulta" : "Conectado a la nube · Solo consulta", color: "info" };
   }
-  const label = cloud ? "Conectado a la nube" : local ? "Servidor local conectado" : "Servidor conectado";
+  const label = cloud || mode === "cloud_primary" ? "Conectado a la nube" : local ? "Servidor local conectado" : "Servidor conectado";
   if (identity && (!identity.writeEnabled || identity.isDraining)) {
     return { label: `${label} · Caja bloqueada`, color: "warning" };
   }
-  return { label, color: local && identity?.writeEnabled ? "success" : "info" };
+  const isPrimary = local || mode === "cloud_primary";
+  return { label, color: isPrimary && identity?.writeEnabled ? "success" : "info" };
 }
 
 export function describeServerOperationalMode(
@@ -135,6 +137,15 @@ export function describeServerOperationalMode(
           "Operación temporal autorizada en Heroku mientras el servidor local permanece aislado.",
         cashierWritesAllowed: writeEnabled !== false,
       };
+    case "cloud_primary":
+      return {
+        badgeLabel: "Nube Activa (Solo Nube)",
+        shortLabel: "Nube",
+        severity: "success",
+        description:
+          "El negocio trabaja solo con la nube: aquí se vende y se configura todo.",
+        cashierWritesAllowed: writeEnabled !== false,
+      };
     case "recovery":
       return {
         badgeLabel: "Recuperación — Escritura Bloqueada",
@@ -150,7 +161,7 @@ export function describeServerOperationalMode(
         shortLabel: "Aislado",
         severity: "error",
         description:
-          "Se retiró la autoridad de escritura a este servidor local para habilitar la contingencia.",
+          "Este servidor local está bloqueado para que solo venda la nube.",
         cashierWritesAllowed: false,
       };
     case "uncertain_blocked":

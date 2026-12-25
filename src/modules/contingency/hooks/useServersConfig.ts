@@ -6,9 +6,10 @@ import type {
   TerminalServers,
 } from "../model/contingency.types";
 
-const FULL_SEND_REFRESH_MS = 3_000;
+const CHANGE_REFRESH_MS = 3_000;
 
-const isSending = (connection: CloudConnection | null) =>
+const isChanging = (connection: CloudConnection | null) =>
+  Boolean(connection?.transfer) ||
   connection?.fullSend?.phase === "PREPARING" ||
   connection?.fullSend?.phase === "SENDING";
 
@@ -44,12 +45,12 @@ export function useServersConfig() {
   const applyCloud = useCallback(
     async (connection: CloudConnection) => {
       setCloud(connection);
-      await terminalServersGateway
-        .remember(
-          "cloud",
-          connection.mode === "LOCAL_AND_CLOUD" ? connection.url : null,
-        )
-        .catch(() => undefined);
+      // La propia nube no informa su enlace: se conserva el que recuerda esta computadora.
+      if (connection.url || connection.mode === "LOCAL_ONLY") {
+        await terminalServersGateway
+          .remember("cloud", connection.url)
+          .catch(() => undefined);
+      }
       await loadServers();
     },
     [loadServers],
@@ -57,15 +58,15 @@ export function useServersConfig() {
 
   useEffect(refresh, [refresh]);
 
-  const sending = isSending(cloud);
+  const changing = isChanging(cloud);
   useEffect(() => {
-    if (!sending) return;
+    if (!changing) return;
     const timer = window.setInterval(
       () => void loadCloud(),
-      FULL_SEND_REFRESH_MS,
+      CHANGE_REFRESH_MS,
     );
     return () => window.clearInterval(timer);
-  }, [loadCloud, sending]);
+  }, [loadCloud, changing]);
 
-  return { servers, cloud, error, refresh, loadServers, applyCloud };
+  return { servers, cloud, error, refresh, loadServers, loadCloud, applyCloud };
 }

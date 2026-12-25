@@ -2,6 +2,7 @@ import type {
   CloudConnection,
   CloudConnectionTest,
   CloudFullSend,
+  CloudTransfer,
 } from "./contingency.types";
 
 export interface ConnectionMessage {
@@ -12,20 +13,27 @@ export interface ConnectionMessage {
 const count = (value: number, one: string, many: string) =>
   value === 1 ? `1 ${one}` : `${value} ${many}`;
 
+const PLAN_TEXTS: Record<CloudConnectionTest["plan"], string> = {
+  CONTINUE:
+    "Es la nube que ya tiene tu copia. Seguirá recibiendo los cambios, sin enviar todo otra vez.",
+  FULL_SEND:
+    "La nube respondió y aceptó la clave. Al guardar se le enviarán todos los datos; puedes seguir vendiendo mientras tanto.",
+  BRING_FROM_CLOUD:
+    "Tu negocio vende en esta nube. Se traerán todos sus datos a este servidor y se podrá seguir vendiendo en ella mientras tanto. Tú decides cuándo terminar el cambio.",
+};
+
 export function describeCloudTest(
   result: CloudConnectionTest,
 ): ConnectionMessage[] {
   const messages: ConnectionMessage[] = [
-    result.plan === "CONTINUE"
-      ? {
-          severity: "success",
-          text: "Es la nube que ya tiene tu copia. Seguirá recibiendo los cambios, sin enviar todo otra vez.",
-        }
-      : {
-          severity: "success",
-          text: "La nube respondió y aceptó la clave. Al guardar se le enviarán todos los datos; puedes seguir vendiendo mientras tanto.",
-        },
+    { severity: "success", text: PLAN_TEXTS[result.plan] },
   ];
+  if (result.warnings.includes("PHOTOS_NOT_INCLUDED")) {
+    messages.push({
+      severity: "warning",
+      text: "Las fotos de los productos no vienen en la copia. Se seguirán viendo con internet, pero no se podrán respaldar desde este servidor.",
+    });
+  }
   if (result.warnings.includes("CLOUD_HAS_PREVIOUS_DATA")) {
     messages.push({
       severity: "warning",
@@ -62,6 +70,62 @@ export function describeFullSend(
         severity: "error",
         inProgress: false,
         text: `La nube no aceptó ${count(fullSend.failedCount, "dato", "datos")} del envío completo. Usa «Reintentar envío».`,
+      };
+    default:
+      return null;
+  }
+}
+
+export type TransferAction = "cancel" | "finish";
+
+export function describeTransfer(transfer: CloudTransfer | null | undefined):
+  | (ConnectionMessage & {
+      inProgress: boolean;
+      action: TransferAction | null;
+    })
+  | null {
+  switch (transfer?.phase) {
+    case "CONFIRMING":
+      return {
+        severity: "warning",
+        inProgress: true,
+        action: "cancel",
+        text: "La nube todavía no confirma que tomó la venta. El local está bloqueado para que no haya dos cajas a la vez; se sigue intentando solo.",
+      };
+    case "CANCELLING":
+      return {
+        severity: "info",
+        inProgress: true,
+        action: null,
+        text: "El local ya puede vender. Falta avisarle a la nube; se hará solo al recuperar la conexión. No vendas en la nube.",
+      };
+    case "COPYING":
+      return {
+        severity: "info",
+        inProgress: true,
+        action: null,
+        text: `Trayendo todos los datos de la nube${transfer.pendingCount > 0 ? `: ${count(transfer.pendingCount, "dato pendiente", "datos pendientes")}` : ""}. Se puede seguir vendiendo en la nube.`,
+      };
+    case "NEEDS_ATTENTION":
+      return {
+        severity: "warning",
+        inProgress: true,
+        action: null,
+        text: `${count(transfer.rejectedCount, "dato no se pudo", "datos no se pudieron")} guardar en este servidor. Se vuelve a intentar cada minuto; la nube sigue vendiendo.`,
+      };
+    case "READY":
+      return {
+        severity: "success",
+        inProgress: false,
+        action: "finish",
+        text: "Este servidor ya tiene todos los datos. Cierra la caja y termina los pedidos en la nube; después presiona «Terminar y vender en local».",
+      };
+    case "FINISHING":
+      return {
+        severity: "warning",
+        inProgress: true,
+        action: null,
+        text: "Terminando el cambio al local. Nadie puede vender hasta que se traiga lo último de la nube; se sigue intentando solo.",
       };
     default:
       return null;

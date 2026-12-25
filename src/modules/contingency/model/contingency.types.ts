@@ -77,11 +77,13 @@ export interface TerminalServers {
 
 export type CloudConnectionWarning =
   | "PIN_NOT_SHARED"
-  | "CLOUD_HAS_PREVIOUS_DATA";
+  | "CLOUD_HAS_PREVIOUS_DATA"
+  | "PHOTOS_NOT_INCLUDED";
 
 export interface CloudConnectionTest {
   url: string;
-  plan: "CONTINUE" | "FULL_SEND";
+  /** `BRING_FROM_CLOUD`: la nube es la que vende y sus datos se traen al servidor local. */
+  plan: "CONTINUE" | "FULL_SEND" | "BRING_FROM_CLOUD";
   warnings: CloudConnectionWarning[];
 }
 
@@ -92,13 +94,35 @@ export interface CloudFullSend {
   failedCount: number;
 }
 
+/** Cambio en curso de cuál servidor vende. */
+export interface CloudTransfer {
+  direction: "TO_CLOUD" | "TO_LOCAL";
+  phase:
+    | "CONFIRMING"
+    | "CANCELLING"
+    | "COPYING"
+    | "NEEDS_ATTENTION"
+    | "READY"
+    | "FINISHING";
+  pendingCount: number;
+  rejectedCount: number;
+}
+
 /** Nube con la que se sincroniza el servidor local. La clave nunca se recibe. */
 export interface CloudConnection {
-  mode: "LOCAL_AND_CLOUD" | "LOCAL_ONLY" | "NOT_CONFIGURED" | "UNREADABLE";
+  mode:
+    | "LOCAL_AND_CLOUD"
+    | "LOCAL_ONLY"
+    | "CLOUD_ONLY"
+    | "NOT_CONFIGURED"
+    | "UNREADABLE";
   editable: boolean;
   url: string | null;
   keyConfigured: boolean;
   fullSend: CloudFullSend | null;
+  /** Ausentes en un servidor anterior a «Solo nube». */
+  transfer?: CloudTransfer | null;
+  canStartCloudOnly?: boolean;
 }
 
 export interface CloudConnectionForm {

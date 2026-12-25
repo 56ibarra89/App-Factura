@@ -2858,4 +2858,43 @@ test("explica la prueba de la nube, el envío completo y el modo solo local", as
   assert.equal(localOnly.local.color, "success");
   assert.equal(localOnly.cloud.label, "No se usa");
   assert.equal(localOnly.sync.color, "info");
+
+  // «Solo nube»: cada momento del cambio ofrece sólo la acción que corresponde.
+  const { describeTransfer } = load("contingency/model/cloudConnectionDomain.ts");
+  const transfer = (phase, counts = {}) =>
+    describeTransfer({ direction: "TO_LOCAL", phase, pendingCount: 0, rejectedCount: 0, ...counts });
+  assert.equal(transfer("CONFIRMING").action, "cancel");
+  assert.equal(transfer("READY").action, "finish");
+  for (const phase of ["CANCELLING", "COPYING", "NEEDS_ATTENTION", "FINISHING"]) {
+    assert.equal(transfer(phase).action, null);
+    assert.equal(transfer(phase).inProgress, true);
+  }
+  assert.match(transfer("COPYING", { pendingCount: 1 }).text, /1 dato pendiente\./);
+  assert.match(transfer("NEEDS_ATTENTION", { rejectedCount: 2 }).text, /^2 datos no se pudieron guardar/);
+  assert.equal(describeTransfer(undefined), null);
+  assert.match(result("BRING_FROM_CLOUD")[0].text, /Tu negocio vende en esta nube/);
+  assert.equal(result("BRING_FROM_CLOUD", ["PHOTOS_NOT_INCLUDED"])[1].severity, "warning");
+
+  const fromLocal = buildSyncOverview({
+    authority: { nodeRole: "sender", operationalMode: "fenced_isolated", writeEnabled: false },
+    status: null,
+    peer: { configured: true, reachable: true, operationalMode: "cloud_primary", writeEnabled: true },
+    peerFailed: false,
+    cloudOnly: true,
+  });
+  assert.equal(fromLocal.local.color, "info");
+  assert.equal(fromLocal.cloud.label, "Funcionando · Única que vende");
+  const fromCloud = buildSyncOverview({
+    authority: { nodeRole: "receiver", operationalMode: "cloud_primary", writeEnabled: true },
+    status: null,
+    peer: null,
+    peerFailed: false,
+  });
+  assert.equal(fromCloud.cloud.color, "success");
+  assert.equal(fromCloud.local.label, "No se usa");
+
+  // El programa nunca cambia de servidor por su cuenta: sólo abre el asistente.
+  const panel = fs.readFileSync(path.join(modulesRoot, "contingency/ui/ServersConfigPanel.tsx"), "utf8");
+  assert.match(panel, /onSwitch\("cloud"\)/);
+  assert.doesNotMatch(panel, /setApiBaseUrl|executeGuidedServerSessionReset/);
 });
