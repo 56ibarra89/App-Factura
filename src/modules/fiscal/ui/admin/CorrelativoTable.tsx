@@ -18,6 +18,8 @@ import type {
   Correlativo,
   CorrelativoStatus,
 } from "../../model/fiscal.types";
+import { getRangeUsage } from "../../model/invoiceRange";
+import { formatBusinessDate } from "../../../../shared/format";
 
 interface CorrelativoTableProps {
   correlativos: Correlativo[];
@@ -50,15 +52,16 @@ const CorrelativoTable: React.FC<CorrelativoTableProps> = ({
   return (
     <Card elevation={0} sx={{ borderRadius: 2, border: "1px solid", borderColor: "divider", overflow: "hidden" }}>
       <TableContainer component={Paper} elevation={0}>
-        <Table>
+        <Table size="small">
           <TableHead sx={{ bgcolor: "action.hover" }}>
             <TableRow>
-              <TableCell><Typography fontWeight={600}>Tipo</Typography></TableCell>
               <TableCell><Typography fontWeight={600}>Resolución DGI</Typography></TableCell>
               <TableCell><Typography fontWeight={600}>Prefijo</Typography></TableCell>
               <TableCell><Typography fontWeight={600}>Rango</Typography></TableCell>
-              <TableCell><Typography fontWeight={600}>Actual</Typography></TableCell>
-              <TableCell><Typography fontWeight={600}>Fecha de Aprobación</Typography></TableCell>
+              <TableCell><Typography fontWeight={600}>Próximo</Typography></TableCell>
+              <TableCell><Typography fontWeight={600}>Usadas</Typography></TableCell>
+              <TableCell><Typography fontWeight={600}>Restantes</Typography></TableCell>
+              <TableCell><Typography fontWeight={600}>Vigencia</Typography></TableCell>
               <TableCell><Typography fontWeight={600}>Estado</Typography></TableCell>
               <TableCell align="right"><Typography fontWeight={600}>Acciones</Typography></TableCell>
             </TableRow>
@@ -66,19 +69,22 @@ const CorrelativoTable: React.FC<CorrelativoTableProps> = ({
           <TableBody>
             {correlativos.length === 0 && !loading && (
               <TableRow>
-                <TableCell colSpan={8} align="center" sx={{ py: 5 }}>
-                  <Typography color="text.secondary">No hay correlativos registrados.</Typography>
+                <TableCell colSpan={9} align="center" sx={{ py: 5 }}>
+                  <Typography color="text.secondary">No hay talonarios registrados.</Typography>
                 </TableCell>
               </TableRow>
             )}
-            {correlativos.map((row) => (
+            {correlativos.map((row) => {
+              const { used, remaining } = getRangeUsage(row);
+              return (
               <TableRow key={row.id} hover>
-                <TableCell>{row.documentType}</TableCell>
                 <TableCell>{row.resolutionNumber}</TableCell>
                 <TableCell>{row.prefix}</TableCell>
                 <TableCell>{row.startNumber} - {row.endNumber}</TableCell>
-                <TableCell>{row.currentNumber}</TableCell>
-                <TableCell>{new Date(row.issueDate).toLocaleDateString("es-NI", { timeZone: "UTC" })}</TableCell>
+                <TableCell>{remaining > 0 ? row.currentNumber : "—"}</TableCell>
+                <TableCell>{used}</TableCell>
+                <TableCell>{remaining}</TableCell>
+                <TableCell>{formatBusinessDate(row.issueDate)} al {formatBusinessDate(row.expirationDate)}</TableCell>
                 <TableCell>
                   <Chip
                     label={row.status === "Reservado" ? "Para emergencias" : row.status}
@@ -106,7 +112,8 @@ const CorrelativoTable: React.FC<CorrelativoTableProps> = ({
                   </IconButton>
                 </TableCell>
               </TableRow>
-            ))}
+              );
+            })}
           </TableBody>
         </Table>
       </TableContainer>

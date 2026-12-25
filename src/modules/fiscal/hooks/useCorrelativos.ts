@@ -26,14 +26,17 @@ export const useCorrelativos = (options: UseCorrelativosOptions = {}) => {
   const repository = options.repository ?? correlativoRepository;
   const [correlativos, setCorrelativos] = useState<Correlativo[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadCorrelativos = useCallback(async () => {
     setLoading(true);
     try {
       const data = await repository.getAll();
       setCorrelativos(data);
+      setLoadError(null);
     } catch (error) {
       console.error("Error al cargar correlativos:", error);
+      setLoadError("No se pudieron cargar los talonarios. Vuelve a abrir esta pantalla.");
     } finally {
       setLoading(false);
     }
@@ -94,6 +97,7 @@ export const useCorrelativos = (options: UseCorrelativosOptions = {}) => {
   return {
     correlativos,
     loading,
+    loadError,
     activeFactura,
     saveCorrelativo,
     updateCorrelativo,

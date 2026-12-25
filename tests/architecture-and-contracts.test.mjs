@@ -2390,21 +2390,27 @@ test("la factura imprime el RUC y la resolución con la que se emitió", async (
   assert.doesNotMatch(print({ invoiceNumber: "DIC26-A-001" }), /RUC|Resolución DGI/);
 });
 
-test("editar un talonario actualiza ese talonario y no crea otro, aunque esté agotado", async () => {
+const loadFiscalTools = async () => {
   const ts = await import("typescript");
   const jsxRuntime = await import("react/jsx-runtime");
   const mui = new Proxy({}, { get: (_target, name) => String(name) });
-  const load = (file, require) => {
+  const loadModule = (file, require) => {
     const exports = {};
     new Function("require", "exports", ts.transpileModule(
       fs.readFileSync(path.join(modulesRoot, "fiscal", file), "utf8"),
       { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } },
     ).outputText)((id) => {
+      if (id.endsWith("shared/format")) return format;
+      if (id.endsWith("model/invoiceRange")) return invoiceRange;
       const found = require(id);
       return found === mui || found === jsxRuntime ? found : { __esModule: true, ...found };
     }, exports);
-    return exports.default;
+    return exports;
   };
+  const load = (file, require) => loadModule(file, require).default;
+  let invoiceRange;
+  const format = loadModule("../../shared/format/businessTime.ts");
+  invoiceRange = loadModule("model/invoiceRange.ts");
   // React mínimo: conserva el estado entre dibujos y ejecuta los efectos una vez.
   const mount = (loadComponent, props) => {
     const slots = [];
@@ -2428,6 +2434,20 @@ test("editar un talonario actualiza ese talonario y no crea otro, aunque esté a
     }
     return matches(node) ? node : find(node.props?.children, matches);
   };
+  const mountForm = (props) => mount((react) => load("ui/admin/CorrelativoFormModal.tsx", (id) => {
+    if (id === "react") return { default: react, ...react };
+    if (id === "react/jsx-runtime") return jsxRuntime;
+    return mui;
+  }), props);
+  const type = (form, name, value) => find(form(), (node) => node.props?.name === name)
+    .props.onChange({ target: { name, value } });
+  const press = (form, label) => find(form(), (node) => node.type === "Button" && node.props.children === label)
+    .props.onClick();
+  return { load, mount, find, mountForm, type, press, invoiceRange, format, jsxRuntime, mui };
+};
+
+test("editar un talonario actualiza ese talonario y no crea otro, aunque esté agotado", async () => {
+  const { load, mount, find, mountForm, type, press, jsxRuntime, mui } = await loadFiscalTools();
   const calls = [];
   const range = {
     id: "rango-1", documentType: "Factura", resolutionNumber: "RES-1", prefix: "A-",
@@ -2452,16 +2472,71 @@ test("editar un talonario actualiza ese talonario y no crea otro, aunque esté a
   const formProps = find(page(), (node) => node.type === "Formulario").props;
   assert.equal(formProps.initialData, range);
 
-  const form = mount((react) => load("ui/admin/CorrelativoFormModal.tsx", (id) => {
-    if (id === "react") return { default: react, ...react };
-    if (id === "react/jsx-runtime") return jsxRuntime;
-    return mui;
-  }), formProps);
+  const form = mountForm(formProps);
   form();
-  find(form(), (node) => node.props?.name === "resolutionNumber")
-    .props.onChange({ target: { name: "resolutionNumber", value: "RES-2" } });
-  await find(form(), (node) => node.type === "Button" && node.props.children === "Actualizar").props.onClick();
+  type(form, "resolutionNumber", "RES-2");
+  await press(form, "Actualizar");
 
-  assert.equal(find(form(), (node) => node.type === "Alert"), undefined);
+  assert.equal(find(form(), (node) => node.props?.severity === "error"), undefined);
   assert.deepEqual(calls, [["actualizar", "rango-1", { id: "rango-1", resolutionNumber: "RES-2" }]]);
+});
+
+test("un talonario nuevo empieza vacío, exige los datos autorizados y sirve todo su último día", async () => {
+  const { find, mountForm, type, press } = await loadFiscalTools();
+  const saved = [];
+  const form = mountForm({
+    open: true, initialData: null, activeRange: { id: "rango-1", resolutionNumber: "RES-1" },
+    onClose: () => {}, onSave: async (data) => saved.push(data),
+  });
+  form();
+  for (const name of ["resolutionNumber", "prefix", "startNumber", "endNumber", "currentNumber", "issueDate", "expirationDate"]) {
+    assert.equal(find(form(), (node) => node.props?.name === name).props.value, "", name);
+  }
+  const error = () => find(form(), (node) => node.props?.severity === "error")?.props.children;
+
+  type(form, "resolutionNumber", "RES-2");
+  await press(form, "Guardar");
+  assert.match(error(), /rango inicial y el rango final/);
+  type(form, "startNumber", "501");
+  type(form, "endNumber", "1000");
+  await press(form, "Guardar");
+  assert.match(error(), /fecha de aprobación y la fecha de vencimiento/);
+  assert.deepEqual(saved, []);
+
+  type(form, "issueDate", "2026-12-01");
+  type(form, "expirationDate", "2027-12-31");
+  assert.match([find(form(), (node) => node.props?.severity === "warning").props.children].flat().join(""), /RES-1 pasará a Vencido/);
+  await press(form, "Guardar");
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].currentNumber, 501);
+  assert.equal(saved[0].expirationDate.toISOString(), "2028-01-01T05:59:59.999Z");
+
+  type(form, "status", "Reservado");
+  await press(form, "Guardar");
+  assert.match(error(), /prefijo propio/);
+  assert.equal(saved.length, 1);
+});
+
+test("los avisos de talonarios cuentan las facturas y el vencimiento en horario de Managua", async () => {
+  const { invoiceRange: { getRangeAlerts, getRangeUsage } } = await loadFiscalTools();
+  const range = (data) => ({
+    resolutionNumber: "RES-1", startNumber: 1, endNumber: 100, currentNumber: 1, status: "Activo",
+    expirationDate: new Date("2028-01-01T05:59:59.999Z"), ...data,
+  });
+  const reserved = range({ resolutionNumber: "EMG-1", status: "Reservado" });
+  const messages = (ranges, now = "2026-12-25T18:00:00Z") =>
+    getRangeAlerts(ranges, new Date(now)).map(({ severity, message }) => `${severity}: ${message}`);
+
+  assert.deepEqual(getRangeUsage(range({ currentNumber: 101 })), { total: 100, used: 100, remaining: 0 });
+  assert.deepEqual(messages([range(), reserved]), []);
+  assert.deepEqual(messages([]).map((text) => text.split(":")[0]), ["error", "info"]);
+  assert.deepEqual(messages([range({ currentNumber: 90 }), reserved]), []);
+  assert.match(messages([range({ currentNumber: 91 }), reserved])[0], /warning: .*quedan 10 de 100/);
+  assert.match(messages([range(), { ...reserved, currentNumber: 101 }])[0], /error: .*emergencias EMG-1 ya no tiene facturas/);
+
+  // Las 11 p. m. del 31 en Managua ya son 1 de enero en UTC.
+  assert.match(messages([range(), reserved], "2028-01-01T05:00:00Z")[0], /vence hoy/);
+  assert.match(messages([range(), reserved], "2028-01-01T06:00:00Z")[0], /ya venció/);
+  assert.match(messages([range(), reserved], "2027-12-01T18:00:00Z")[0], /vence en 30 días/);
+  assert.deepEqual(messages([range(), reserved], "2027-11-30T18:00:00Z"), []);
 });
