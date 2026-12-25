@@ -103,6 +103,9 @@ const Perifericos = lazy(
 const AdminPromociones = lazy(
   () => import("../../modules/promotions/pages/AdminPromotionsPage"),
 );
+const AdminReporteFacturas = lazy(
+  () => import("../../modules/fiscal/pages/InvoiceUsagePage"),
+);
 const AdminCorrelativos = lazy(
   () => import("../../modules/fiscal/pages/FiscalSequencesPage"),
 );
@@ -471,6 +474,10 @@ const AppRoutes = () => (
         <Route
           path="/admin/promociones"
           element={<AdminRoute element={<AdminPromociones />} requiredPermissions={[PERMISSIONS.PROMOTIONS_MANAGE]} />}
+        />
+        <Route
+          path="/admin/reporte-facturas"
+          element={<AdminRoute element={<AdminReporteFacturas />} requiredPermissions={[PERMISSIONS.REPORTS_READ]} />}
         />
         <Route
           path="/admin/correlativos"

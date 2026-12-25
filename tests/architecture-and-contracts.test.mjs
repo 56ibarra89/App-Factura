@@ -2466,7 +2466,8 @@ const loadFiscalTools = async () => {
     .props.onChange({ target: { name, value } });
   const press = (form, label) => find(form(), (node) => node.type === "Button" && node.props.children === label)
     .props.onClick();
-  return { load, mount, find, mountForm, type, press, invoiceRange, format, jsxRuntime, mui };
+  const invoiceUsage = loadModule("model/invoiceUsage.ts");
+  return { load, mount, find, mountForm, type, press, invoiceRange, invoiceUsage, format, jsxRuntime, mui };
 };
 
 test("editar un talonario actualiza ese talonario y no crea otro, aunque esté agotado", async () => {
@@ -2538,6 +2539,33 @@ test("un talonario nuevo empieza vacío, exige los datos autorizados y sirve tod
   await press(form, "Guardar");
   assert.match(error(), /prefijo propio/);
   assert.equal(saved.length, 1);
+});
+
+test("el reporte mensual exporta las columnas de la guía de la DGI y señala los saltos", async () => {
+  const {
+    invoiceUsage: { buildUsedInvoicesCsv, buildVoidedInvoicesCsv, getNumberingGaps, getPreviousMonth },
+  } = await loadFiscalTools();
+  const range = (series, firstNumber, lastNumber, resolutionNumber = "RES-1") => ({
+    resolutionNumber, series, firstNumber, lastNumber,
+    firstInvoiceNumber: "", lastInvoiceNumber: "", count: lastNumber - firstNumber + 1,
+  });
+
+  // 1 de enero en UTC, pero todavía 31 de diciembre en Managua.
+  assert.equal(getPreviousMonth(new Date("2027-01-01T05:00:00Z")), "2026-11");
+  assert.equal(getPreviousMonth(new Date("2027-01-01T06:00:00Z")), "2026-12");
+
+  assert.deepEqual(getNumberingGaps([range("A-", 1, 2), range("A-", 4, 6), range("A-", 9, 9), range("E-", 1, 1)]), ["A-3", "A-7 a A-8"]);
+  assert.deepEqual(getNumberingGaps([range("", 1, 5), range("", 501, 502, "RES-2")]), []);
+
+  assert.equal(
+    buildUsedInvoicesCsv([range("A-", 1, 2)], ' Local "Centro", 1 '),
+    '"Sucursal","Factura inicial","Factura final","Serie"\r\n"Local ""Centro"", 1","1","2","A-"',
+  );
+  // Anulada a las 11 p. m. del 31 de diciembre en Managua.
+  assert.equal(
+    buildVoidedInvoicesCsv([{ series: "A-", number: 2, voidedAt: "2027-01-01T05:00:00.000Z" }], "Centro"),
+    '"Sucursal","No. factura anulada","Serie","Fecha de anulación"\r\n"Centro","2","A-","31/12/2026"',
+  );
 });
 
 test("los avisos de talonarios cuentan las facturas y el vencimiento en horario de Managua", async () => {
