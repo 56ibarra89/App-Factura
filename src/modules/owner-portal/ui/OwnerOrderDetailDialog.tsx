@@ -103,6 +103,11 @@ export function OwnerOrderDetailDialog({
                 {order.customerPhone ? ` (${order.customerPhone})` : ""}
               </Typography>
             )}
+            {order.customerRuc && (
+              <Typography variant="body2" color="text.secondary">
+                RUC del cliente: {order.customerRuc}
+              </Typography>
+            )}
             {order.customerAddress && (
               <Typography variant="body2" color="text.secondary">
                 Dirección: {order.customerAddress}

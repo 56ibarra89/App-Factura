@@ -15,8 +15,10 @@ export interface GeneralConfigState {
 export interface EmpresaConfigState {
   logoUrl: string;
   businessName: string;
+  ruc: string;
   address: string;
   phone: string;
+  email: string;
   ticketFooter: string;
 }
 
@@ -59,7 +61,9 @@ export const DEFAULT_TAX_CONFIG: TaxConfig = {
 export const DEFAULT_EMPRESA_CONFIG: EmpresaConfigState = {
   logoUrl: "",
   businessName: "",
+  ruc: "",
   address: "",
   phone: "",
+  email: "",
   ticketFooter: "¡Gracias por su compra! Vuelva pronto.",
 };

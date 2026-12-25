@@ -3,7 +3,9 @@ import {
   InputAdornment,
   TextField,
 } from "@mui/material";
+import BadgeIcon from "@mui/icons-material/Badge";
 import BusinessIcon from "@mui/icons-material/Business";
+import EmailIcon from "@mui/icons-material/Email";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
 import PhoneIcon from "@mui/icons-material/Phone";
 import ReceiptIcon from "@mui/icons-material/Receipt";
@@ -48,6 +50,25 @@ export default function CompanyDetailsForm({
       <Grid size={{ xs: 12, sm: 6 }}>
         <TextField
           fullWidth
+          label="Número RUC"
+          value={config.ruc}
+          onChange={(event) => onChange("ruc", event.target.value)}
+          helperText="Se imprime en las facturas"
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <BadgeIcon color="action" />
+                </InputAdornment>
+              ),
+            },
+          }}
+          sx={fieldStyle}
+        />
+      </Grid>
+      <Grid size={{ xs: 12, sm: 6 }}>
+        <TextField
+          fullWidth
           label="Teléfono Principal"
           value={config.phone}
           onChange={(event) => onChange("phone", event.target.value)}
@@ -63,7 +84,7 @@ export default function CompanyDetailsForm({
           sx={fieldStyle}
         />
       </Grid>
-      <Grid size={{ xs: 12 }}>
+      <Grid size={{ xs: 12, sm: 6 }}>
         <TextField
           fullWidth
           label="Dirección Física"
@@ -74,6 +95,26 @@ export default function CompanyDetailsForm({
               startAdornment: (
                 <InputAdornment position="start">
                   <LocationOnIcon color="action" />
+                </InputAdornment>
+              ),
+            },
+          }}
+          sx={fieldStyle}
+        />
+      </Grid>
+      <Grid size={{ xs: 12 }}>
+        <TextField
+          fullWidth
+          type="email"
+          label="Correo Electrónico"
+          value={config.email}
+          onChange={(event) => onChange("email", event.target.value)}
+          helperText="Se imprime en las facturas"
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <EmailIcon color="action" />
                 </InputAdornment>
               ),
             },

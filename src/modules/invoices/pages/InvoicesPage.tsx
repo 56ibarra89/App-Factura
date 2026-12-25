@@ -153,12 +153,15 @@ const InvoicesPage = ({ printer = receiptPrinter }: InvoicesPageProps) => {
           discountAmount={selectedOrder.discountAmount || 0}
           total={selectedOrder.total}
           customerName={selectedOrder.customerName}
+          customerRuc={selectedOrder.customerRuc}
           customerAddress={selectedOrder.customerAddress}
           orderType={selectedOrder.orderType}
           invoiceNumber={selectedOrder.invoiceNumber || "Sin Factura"}
+          invoiceResolution={selectedOrder.invoiceResolution}
           cashierName={selectedOrder.cashierName}
           tableId={selectedOrder.tableId}
           timestamp={selectedOrder.paidAt ?? selectedOrder.timestamp}
+          cancelled={selectedOrder.status === "cancelled"}
           title={`Factura #${selectedOrder.invoiceNumber || "Sin Factura"} - ${selectedOrder.customerName || "Cliente"}`}
           confirmText="Imprimir"
           showConfirmButton={!isViewOnly}

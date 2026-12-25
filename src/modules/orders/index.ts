@@ -43,6 +43,7 @@ export {
 export type {
   CreateOrderCommand,
   FinalizeOrderCommand,
+  IssuedInvoice,
   OrderCreationResult,
   OrderTotals,
   SplitCheckoutOrderCommand,

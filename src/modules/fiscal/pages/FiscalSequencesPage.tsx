@@ -6,9 +6,19 @@ import { useCorrelativos } from "../hooks/useCorrelativos";
 import CorrelativoTable from "../ui/admin/CorrelativoTable";
 import CorrelativoFormModal from "../ui/admin/CorrelativoFormModal";
 import type { Correlativo } from "../model/fiscal.types";
+import { getRangeAlerts } from "../model/invoiceRange";
 
 const FiscalSequencesPage: React.FC = () => {
-  const { correlativos, loading, saveCorrelativo, updateCorrelativo, deleteCorrelativo } = useCorrelativos();
+  const {
+    correlativos,
+    loading,
+    loadError,
+    activeFactura,
+    saveCorrelativo,
+    updateCorrelativo,
+    deleteCorrelativo,
+  } = useCorrelativos();
+  const alerts = loading || loadError ? [] : getRangeAlerts(correlativos);
 
   const [openModal, setOpenModal] = useState(false);
   const [editingCorrelativo, setEditingCorrelativo] = useState<Partial<Correlativo> | null>(null);
@@ -76,12 +86,22 @@ const FiscalSequencesPage: React.FC = () => {
             {deleteError}
           </Alert>
         )}
+        {loadError && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {loadError}
+          </Alert>
+        )}
+        {alerts.map(({ severity, message }) => (
+          <Alert key={message} severity={severity} sx={{ mb: 2 }}>
+            {message}
+          </Alert>
+        ))}
         <Typography variant="h6" fontWeight={600} gutterBottom>
           Historial de Talonarios
         </Typography>
         <CorrelativoTable
           correlativos={correlativos}
-          loading={loading}
+          loading={loading || !!loadError}
           onDelete={(id) => setDeleteId(id)}
           onUpdate={(correlativo) => handleOpenModal(correlativo)}
         />
@@ -91,6 +111,7 @@ const FiscalSequencesPage: React.FC = () => {
       <CorrelativoFormModal
         open={openModal}
         initialData={editingCorrelativo}
+        activeRange={activeFactura}
         onClose={handleCloseModal}
         onSave={handleSaveCorrelativo}
       />
@@ -99,7 +120,7 @@ const FiscalSequencesPage: React.FC = () => {
       <ConfirmDialog
         open={!!deleteId}
         title="Eliminar Talonario"
-        message="¿Estás seguro de eliminar este historial de talonario? Esto no eliminará las facturas emitidas, pero afectará el registro del correlativo. Esta acción no se puede deshacer."
+        message="¿Quieres eliminar este talonario? Solo es posible si todavía no tiene facturas emitidas. Esta acción no se puede deshacer."
         loading={deleting}
         onConfirm={async () => {
           if (!deleteId || deleting) return;

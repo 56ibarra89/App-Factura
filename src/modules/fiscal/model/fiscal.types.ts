@@ -1,5 +1,5 @@
 export type DocumentType = "Factura";
-export type CorrelativoStatus = "Activo" | "Agotado" | "Vencido";
+export type CorrelativoStatus = "Activo" | "Agotado" | "Vencido" | "Reservado";
 
 export interface Correlativo {
   id: string;
@@ -14,11 +14,3 @@ export interface Correlativo {
   status: CorrelativoStatus;
   createdAt: Date;
 }
-
-export interface DgiConfig {
-  resolutionNumber: string;
-  startNumber: number;
-  endNumber: number;
-  authorizationDate: string;
-}
-

@@ -31,6 +31,52 @@ export interface WriteAuthoritySnapshot {
   diskFenceActive: boolean;
 }
 
+export type LocalIsolationMethod =
+  | "API_FENCED_VERIFIED"
+  | "PHYSICAL_POWER_OFF_ATTESTED";
+
+export interface CloudActivationForm {
+  reason: string;
+  isolationMethod: LocalIsolationMethod;
+  localPoweredOff: boolean;
+  fenceToken: string;
+  allowBilling: boolean;
+  allowCancellations: boolean;
+  correlativoId: string;
+}
+
+export interface UncertainEntity {
+  type: "MESA" | "SHIFT";
+  id: string;
+  label: string;
+}
+
+export interface ActivateHerokuPayload {
+  incidentReason: string;
+  isolationMethod: LocalIsolationMethod;
+  localFenceToken?: string;
+  attestedLocalPoweredOffOrServiceDisabled?: boolean;
+  allowedOperations: ServerAllowedOperations;
+  contingencyCorrelativoId?: string;
+}
+
+export interface ContingencyReadinessReport {
+  readyForContingencyOrders: boolean;
+  readyForContingencyInvoicing: boolean;
+  billingAndConfig: {
+    safeContingencyCorrelativos: Array<{
+      id: string;
+      resolutionNumber: string;
+      prefix: string;
+      startNumber: number;
+      endNumber: number;
+      currentNumber: number;
+    }>;
+  };
+  blockingIssues: string[];
+  warnings: string[];
+}
+
 export type ReconciliationResolutionAction =
   | "KEEP_CLOUD"
   | "REQUEUE_LOCAL"

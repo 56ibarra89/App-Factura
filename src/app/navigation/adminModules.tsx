@@ -10,6 +10,7 @@ import PrintIcon from "@mui/icons-material/Print";
 import SecurityIcon from "@mui/icons-material/Security";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 import SaveIcon from "@mui/icons-material/Save";
+import SummarizeIcon from "@mui/icons-material/Summarize";
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
 import SoupKitchenIcon from "@mui/icons-material/SoupKitchen";
@@ -256,6 +257,17 @@ export const adminModules: AdminModuleItem[] = [
     icon: <ReceiptLongIcon fontSize="large" />,
     path: "/admin/correlativos",
     permission: PERMISSIONS.SETTINGS_MANAGE,
+  },
+  {
+    id: "reporte_facturas",
+    category: "Hardware y Sistema",
+    title: "Reporte Mensual de Facturas",
+    description:
+      "Consulta las facturas usadas y anuladas de cada mes para la declaración ante la DGI.",
+    icon: <SummarizeIcon fontSize="large" />,
+    path: "/admin/reporte-facturas",
+    permission: PERMISSIONS.REPORTS_READ,
+    allowedRoles: ["admin"],
   },
   {
     id: "respaldos",

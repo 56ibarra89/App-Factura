@@ -19,6 +19,7 @@ export interface CheckoutFormValues {
   customerId?: string;
   customerName?: string;
   customerPhone?: string;
+  customerRuc?: string;
   orderType: OrderType;
   customerAddress?: string;
   packagingItems: PackagingItem[];

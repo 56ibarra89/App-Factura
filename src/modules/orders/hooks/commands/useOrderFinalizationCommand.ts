@@ -170,11 +170,12 @@ export function useOrderFinalizationCommand({
                   tableId: finalizedOrder.tableId,
                   invoiceNumber:
                     finalizedOrder.invoiceNumber,
+                  invoiceResolution: finalizedOrder.invoiceResolution,
                 }
               : order,
           ),
         );
-        return finalizedOrder.invoiceNumber;
+        return finalizedOrder;
       } catch (error: unknown) {
         if (originalOrder) {
           updateOrders((current) =>
@@ -260,7 +261,7 @@ export function useOrderFinalizationCommand({
           : [result.paidOrder, ...updatedList];
       });
 
-      return result.paidOrder.invoiceNumber;
+      return result.paidOrder;
     },
     [finalizationGateway, finalizeOrder, ordersRef, updateOrders],
   );

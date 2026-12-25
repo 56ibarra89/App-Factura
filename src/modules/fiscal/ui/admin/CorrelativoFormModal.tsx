@@ -11,38 +11,39 @@ import {
   Alert,
   MenuItem,
 } from "@mui/material";
-import type { Correlativo } from "../../model/fiscal.types";
+import type { Correlativo, CorrelativoStatus } from "../../model/fiscal.types";
+import { getRangeUsage } from "../../model/invoiceRange";
+import { getBusinessDateString, parseBusinessDayEnd } from "../../../../shared/format";
 
-const MANAGUA_TIMEZONE = "America/Managua";
+interface FormValues {
+  resolutionNumber: string;
+  prefix: string;
+  startNumber: string;
+  endNumber: string;
+  currentNumber: string;
+  issueDate: string;
+  expirationDate: string;
+  status: CorrelativoStatus;
+}
 
-const toManaguaDateInput = (value?: Date | string): string => {
-  if (!value) return "";
-  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
-    return value.trim();
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: MANAGUA_TIMEZONE,
-  }).format(date);
-};
+const toDateInput = (value?: Date): string => (value ? getBusinessDateString(value) : "");
 
-const fromManaguaDateInput = (value: string): Date | undefined => {
-  const clean = value.trim();
-  if (!clean) return undefined;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
-    return new Date(`${clean}T12:00:00-06:00`);
-  }
-  const parsed = new Date(clean);
-  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
-};
-
-const todayManaguaDate = (): Date =>
-  fromManaguaDateInput(toManaguaDateInput(new Date())) ?? new Date();
+/** Un talonario nuevo empieza vacío: los datos fiscales salen de la autorización, no del sistema. */
+const toFormValues = (range?: Partial<Correlativo> | null): FormValues => ({
+  resolutionNumber: range?.resolutionNumber ?? "",
+  prefix: range?.prefix ?? "",
+  startNumber: range?.startNumber?.toString() ?? "",
+  endNumber: range?.endNumber?.toString() ?? "",
+  currentNumber: range?.currentNumber?.toString() ?? "",
+  issueDate: toDateInput(range?.issueDate),
+  expirationDate: toDateInput(range?.expirationDate),
+  status: range?.status ?? "Activo",
+});
 
 interface CorrelativoFormModalProps {
   open: boolean;
   initialData?: Partial<Correlativo> | null;
+  activeRange?: Correlativo;
   onClose: () => void;
   onSave: (formData: Partial<Correlativo>) => Promise<void>;
 }
@@ -50,20 +51,11 @@ interface CorrelativoFormModalProps {
 const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
   open,
   initialData,
+  activeRange,
   onClose,
   onSave,
 }) => {
-  const [formData, setFormData] = useState<Partial<Correlativo>>({
-    documentType: "Factura",
-    resolutionNumber: "",
-    prefix: "",
-    startNumber: 1,
-    endNumber: 100000,
-    currentNumber: 1,
-    issueDate: todayManaguaDate(),
-    expirationDate: new Date("2099-12-31T12:00:00-06:00"),
-    status: "Activo",
-  });
+  const [formData, setFormData] = useState<FormValues>(() => toFormValues(initialData));
 
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -72,41 +64,44 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
     if (open) {
       setErrorMessage(null);
       setSaving(false);
-      if (initialData) {
-        setFormData({ ...initialData });
-      } else {
-        setFormData({
-          documentType: "Factura",
-          resolutionNumber: "",
-          prefix: "",
-          startNumber: 1,
-          endNumber: 100000,
-          currentNumber: 1,
-          issueDate: todayManaguaDate(),
-          expirationDate: new Date("2099-12-31T12:00:00-06:00"),
-          status: "Activo",
-        });
-      }
+      setFormData(toFormValues(initialData));
     }
   }, [open, initialData]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: name.includes("Number") && name !== "resolutionNumber" ? Number(value) : value,
-    }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = async () => {
-    const issueDateStr = toManaguaDateInput(formData.issueDate);
-    const expirationDateStr = toManaguaDateInput(formData.expirationDate);
-    const startNumber = Number(formData.startNumber ?? 0);
-    const endNumber = Number(formData.endNumber ?? 0);
-    const currentNumber = Number(formData.currentNumber ?? 0);
+  const startNumber = Number(formData.startNumber);
+  const endNumber = Number(formData.endNumber);
+  const currentNumber = Number(formData.currentNumber || formData.startNumber);
+  const hasValidRange =
+    Number.isInteger(startNumber) &&
+    startNumber >= 1 &&
+    Number.isInteger(endNumber) &&
+    endNumber >= startNumber &&
+    Number.isInteger(currentNumber) &&
+    currentNumber >= startNumber;
+  const usage = getRangeUsage({ startNumber, endNumber, currentNumber });
+  const replacesActiveRange =
+    formData.status === "Activo" && !!activeRange && activeRange.id !== initialData?.id;
 
-    if (!formData.resolutionNumber?.trim()) {
+  const handleSubmit = async () => {
+    const resolutionNumber = formData.resolutionNumber.trim();
+    const prefix = formData.prefix.trim();
+    const { issueDate, expirationDate, status } = formData;
+
+    if (!resolutionNumber) {
       setErrorMessage("Ingresa el número de resolución.");
+      return;
+    }
+    if (status === "Reservado" && !prefix) {
+      setErrorMessage("El talonario para emergencias necesita un prefijo propio.");
+      return;
+    }
+    if (!formData.startNumber || !formData.endNumber) {
+      setErrorMessage("Ingresa el rango inicial y el rango final autorizados.");
       return;
     }
     if (
@@ -123,10 +118,11 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
     if (
       !Number.isInteger(currentNumber) ||
       currentNumber < startNumber ||
-      currentNumber > endNumber
+      // Un talonario agotado queda un número después del final; aun así se puede corregir.
+      (currentNumber > endNumber && currentNumber !== initialData?.currentNumber)
     ) {
       setErrorMessage(
-        "El número actual debe estar dentro del rango inicial y final.",
+        "El próximo número debe estar dentro del rango inicial y final.",
       );
       return;
     }
@@ -140,13 +136,16 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
       );
       return;
     }
-    if (!issueDateStr || !expirationDateStr) {
+    const nextIssueDate = new Date(`${issueDate}T12:00:00-06:00`);
+    // El talonario sirve hasta terminar su último día, no hasta el mediodía.
+    const nextExpirationDate = parseBusinessDayEnd(expirationDate);
+    if (Number.isNaN(nextIssueDate.getTime()) || !nextExpirationDate) {
       setErrorMessage(
         "Selecciona la fecha de aprobación y la fecha de vencimiento.",
       );
       return;
     }
-    if (issueDateStr > expirationDateStr) {
+    if (issueDate > expirationDate) {
       setErrorMessage(
         "La fecha de vencimiento debe ser igual o posterior a la fecha de aprobación.",
       );
@@ -156,22 +155,13 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
     setErrorMessage(null);
     setSaving(true);
     try {
-      const nextIssueDate = fromManaguaDateInput(issueDateStr);
-      const nextExpirationDate = fromManaguaDateInput(expirationDateStr);
-
       if (initialData?.id) {
-        const diffPayload: Partial<Correlativo> = {};
-        if (formData.documentType !== initialData.documentType) {
-          diffPayload.documentType = formData.documentType;
+        const diffPayload: Partial<Correlativo> = { id: initialData.id };
+        if (resolutionNumber !== (initialData.resolutionNumber ?? "").trim()) {
+          diffPayload.resolutionNumber = resolutionNumber;
         }
-        if (
-          (formData.resolutionNumber ?? "").trim() !==
-          (initialData.resolutionNumber ?? "").trim()
-        ) {
-          diffPayload.resolutionNumber = formData.resolutionNumber?.trim();
-        }
-        if ((formData.prefix ?? "") !== (initialData.prefix ?? "")) {
-          diffPayload.prefix = formData.prefix ?? "";
+        if (prefix !== (initialData.prefix ?? "").trim()) {
+          diffPayload.prefix = prefix;
         }
         if (startNumber !== initialData.startNumber) {
           diffPayload.startNumber = startNumber;
@@ -182,23 +172,27 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
         if (currentNumber !== initialData.currentNumber) {
           diffPayload.currentNumber = currentNumber;
         }
-        if (issueDateStr !== toManaguaDateInput(initialData.issueDate)) {
+        if (issueDate !== toDateInput(initialData.issueDate)) {
           diffPayload.issueDate = nextIssueDate;
         }
-        if (
-          expirationDateStr !== toManaguaDateInput(initialData.expirationDate)
-        ) {
+        if (expirationDate !== toDateInput(initialData.expirationDate)) {
           diffPayload.expirationDate = nextExpirationDate;
         }
-        if (formData.status !== initialData.status) {
-          diffPayload.status = formData.status;
+        if (status !== initialData.status) {
+          diffPayload.status = status;
         }
         await onSave(diffPayload);
       } else {
         await onSave({
-          ...formData,
+          documentType: "Factura",
+          resolutionNumber,
+          prefix,
+          startNumber,
+          endNumber,
+          currentNumber,
           issueDate: nextIssueDate,
           expirationDate: nextExpirationDate,
+          status,
         });
       }
       onClose();
@@ -206,7 +200,7 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
       const msg =
         error instanceof Error && error.message
           ? error.message
-          : "No se pudo guardar el correlativo.";
+          : "No se pudo guardar el talonario.";
       setErrorMessage(msg);
     } finally {
       setSaving(false);
@@ -216,7 +210,7 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
       <DialogTitle sx={{ fontWeight: 700, pb: 1 }}>
-        {initialData?.id ? "Actualizar Correlativo" : "Nuevo Correlativo"}
+        {initialData?.id ? "Actualizar Talonario" : "Nuevo Talonario"}
       </DialogTitle>
       <Divider />
       <DialogContent sx={{ pt: 3 }}>
@@ -226,7 +220,7 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
               fullWidth
               label="Número de Resolución DGI"
               name="resolutionNumber"
-              value={formData.resolutionNumber || ""}
+              value={formData.resolutionNumber}
               onChange={handleInputChange}
               variant="outlined"
             />
@@ -234,9 +228,9 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
           <Box sx={{ gridColumn: 'span 12' }}>
             <TextField
               fullWidth
-              label="Prefijo (Opcional)"
+              label={formData.status === "Reservado" ? "Prefijo propio" : "Prefijo (opcional)"}
               name="prefix"
-              value={formData.prefix || ""}
+              value={formData.prefix}
               onChange={handleInputChange}
               variant="outlined"
             />
@@ -247,7 +241,7 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
               type="number"
               label="Rango Inicial"
               name="startNumber"
-              value={formData.startNumber || ""}
+              value={formData.startNumber}
               onChange={handleInputChange}
               variant="outlined"
             />
@@ -258,7 +252,7 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
               type="number"
               label="Rango Final"
               name="endNumber"
-              value={formData.endNumber || ""}
+              value={formData.endNumber}
               onChange={handleInputChange}
               variant="outlined"
             />
@@ -267,11 +261,12 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
             <TextField
               fullWidth
               type="number"
-              label="Número Actual"
+              label="Próximo número"
               name="currentNumber"
-              value={formData.currentNumber || ""}
+              value={formData.currentNumber}
               onChange={handleInputChange}
               variant="outlined"
+              helperText={initialData?.id ? undefined : "Vacío: empieza en el rango inicial"}
             />
           </Box>
           <Box sx={{ gridColumn: 'span 6' }}>
@@ -281,19 +276,8 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
               label="Fecha de Aprobación"
               name="issueDate"
               InputLabelProps={{ shrink: true }}
-              value={
-                formData.issueDate
-                  ? new Intl.DateTimeFormat("en-CA", {
-                      timeZone: "America/Managua",
-                    }).format(new Date(formData.issueDate))
-                  : ""
-              }
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  issueDate: fromManaguaDateInput(e.target.value),
-                })
-              }
+              value={formData.issueDate}
+              onChange={handleInputChange}
               variant="outlined"
             />
           </Box>
@@ -304,13 +288,8 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
               label="Fecha de Vencimiento"
               name="expirationDate"
               InputLabelProps={{ shrink: true }}
-              value={toManaguaDateInput(formData.expirationDate)}
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  expirationDate: fromManaguaDateInput(e.target.value),
-                })
-              }
+              value={formData.expirationDate}
+              onChange={handleInputChange}
               variant="outlined"
             />
           </Box>
@@ -320,15 +299,35 @@ const CorrelativoFormModal: React.FC<CorrelativoFormModalProps> = ({
               fullWidth
               label="Estado"
               name="status"
-              value={formData.status || "Activo"}
+              value={formData.status}
               onChange={handleInputChange}
               variant="outlined"
+              helperText={
+                formData.status === "Reservado"
+                  ? "Sólo lo usa la nube cuando falla el servidor local. Necesita un prefijo propio."
+                  : undefined
+              }
             >
               <MenuItem value="Activo">Activo</MenuItem>
               <MenuItem value="Agotado">Agotado</MenuItem>
               <MenuItem value="Vencido">Vencido</MenuItem>
+              <MenuItem value="Reservado">Reservado para emergencias</MenuItem>
             </TextField>
           </Box>
+          {hasValidRange && (
+            <Box sx={{ gridColumn: 'span 12' }}>
+              <Alert severity="info">
+                Facturas autorizadas: {usage.total}. Usadas: {usage.used}. Restantes: {usage.remaining}.
+              </Alert>
+            </Box>
+          )}
+          {replacesActiveRange && (
+            <Box sx={{ gridColumn: 'span 12' }}>
+              <Alert severity="warning">
+                Al guardar, el talonario activo {activeRange.resolutionNumber} pasará a Vencido y dejará de usarse.
+              </Alert>
+            </Box>
+          )}
         </Box>
       </DialogContent>
       <Divider />

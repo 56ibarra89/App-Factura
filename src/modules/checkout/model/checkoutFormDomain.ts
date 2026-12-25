@@ -24,6 +24,15 @@ export function getCheckoutCustomerContact(
   };
 }
 
+export function normalizeCustomerRuc(ruc: string): string | undefined {
+  return ruc.trim().toUpperCase() || undefined;
+}
+
+/** El crédito fiscal exige el nombre junto al RUC (Reglamento de la Ley 822, art. 82). */
+export function isCustomerNameMissingForRuc(ruc: string, name: string): boolean {
+  return Boolean(ruc.trim()) && !name.trim();
+}
+
 export function getCheckoutCustomerProfileChanges(
   { phone, address }: CheckoutCustomerContact,
   savedPhones: readonly string[],

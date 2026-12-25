@@ -117,6 +117,7 @@ export interface Order extends OrderPromotionSelection {
   splitMode?: "items" | "equal" | "custom";
   customerName?: string;
   customerPhone?: string;
+  customerRuc?: string;
   customerId?: string;
   orderType?: OrderType;
   customerAddress?: string;
@@ -144,6 +145,8 @@ export interface Order extends OrderPromotionSelection {
   packagingRequested?: boolean;
   linkedTables?: string[];
   invoiceNumber?: string;
+  /** Resolución DGI del rango con el que se emitió la factura. */
+  invoiceResolution?: string;
   cancelReason?: string;
   cancellationReasonLabel?: string;
   cancelledAt?: Date;

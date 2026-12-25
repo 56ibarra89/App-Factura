@@ -41,7 +41,12 @@ const toFrontend = (backendObj: BackendCorrelativo): Correlativo => {
   if (documentType !== "Factura") {
     throw new Error(`Tipo de documento no soportado: ${documentType}`);
   }
-  if (status !== "Activo" && status !== "Agotado" && status !== "Vencido") {
+  if (
+    status !== "Activo" &&
+    status !== "Agotado" &&
+    status !== "Vencido" &&
+    status !== "Reservado"
+  ) {
     throw new Error(`Estado de correlativo no soportado: ${status}`);
   }
   return {

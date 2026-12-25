@@ -22,13 +22,16 @@ interface InvoiceDetailsDialogProps {
   taxAmount?: number;
   total: number;
   customerName?: string;
+  customerRuc?: string;
   customerAddress?: string;
   orderType?: string;
   invoiceNumber?: string;
+  invoiceResolution?: string;
   cashierName?: string;
   tableId?: string;
   discountAmount?: number;
   timestamp?: Date | string;
+  cancelled?: boolean;
   onClose: () => void;
   onConfirm: () => void;
   onDownloadPdf?: () => void;
@@ -53,12 +56,15 @@ export default function InvoiceDetailsDialog({
   taxAmount = 0,
   discountAmount = 0,
   customerName,
+  customerRuc,
   customerAddress,
   orderType,
   invoiceNumber,
+  invoiceResolution,
   cashierName,
   tableId,
   timestamp,
+  cancelled = false,
 }: InvoiceDetailsDialogProps) {
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
@@ -183,12 +189,15 @@ export default function InvoiceDetailsDialog({
         taxAmount={taxAmount}
         total={total}
         customerName={customerName}
+        customerRuc={customerRuc}
         customerAddress={customerAddress}
         orderType={orderType}
         invoiceNumber={invoiceNumber}
+        invoiceResolution={invoiceResolution}
         cashierName={cashierName}
         tableId={tableId}
         timestamp={timestamp}
+        cancelled={cancelled}
       />
     </Dialog>
   );

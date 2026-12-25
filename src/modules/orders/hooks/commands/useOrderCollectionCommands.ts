@@ -48,7 +48,7 @@ export function useOrderCollectionCommands({
       try {
         const createdOrder = await gateway.create(newOrder);
         persistedOrder = createdOrder;
-        const invoiceNumber = createdOrder.invoiceNumber;
+        const { invoiceNumber, invoiceResolution } = createdOrder;
 
         updateOrders((current) =>
           current.map((order) =>
@@ -56,6 +56,7 @@ export function useOrderCollectionCommands({
               ? {
                   ...order,
                   invoiceNumber,
+                  invoiceResolution,
                   updatedAt: createdOrder.updatedAt ?? order.updatedAt,
                   paidAt: createdOrder.paidAt ?? order.paidAt,
                   subTotal: createdOrder.subTotal ?? order.subTotal,
@@ -81,6 +82,7 @@ export function useOrderCollectionCommands({
         return {
           orderId: createdOrder.id,
           invoiceNumber,
+          invoiceResolution,
         };
       } catch (error: unknown) {
         updateOrders((current) => {

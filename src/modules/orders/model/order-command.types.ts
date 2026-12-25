@@ -1,4 +1,5 @@
 import type {
+  Order,
   OrderItem,
   OrderPromotionSelection,
   OrderType,
@@ -26,6 +27,7 @@ export interface CreateOrderCommand
   customerId?: string;
   customerName?: string;
   customerPhone?: string;
+  customerRuc?: string;
   orderType?: OrderType;
   customerAddress?: string;
   deliveryZoneId?: string;
@@ -40,9 +42,10 @@ export interface CreateOrderCommand
   isSentToKitchen?: boolean;
 }
 
-export interface OrderCreationResult {
+export type IssuedInvoice = Pick<Order, "invoiceNumber" | "invoiceResolution">;
+
+export interface OrderCreationResult extends IssuedInvoice {
   orderId: string;
-  invoiceNumber?: string;
 }
 
 export interface SplitCheckoutOrderCommand extends FinalizeOrderCommand {
@@ -61,6 +64,7 @@ export interface FinalizeOrderCommand
   customerId?: string;
   customerName?: string;
   customerPhone?: string;
+  customerRuc?: string;
   orderType?: OrderType;
   customerAddress?: string;
   certificateSerials?: string[];

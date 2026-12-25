@@ -252,7 +252,7 @@ export const BackupConfigCard: React.FC<BackupConfigCardProps> = ({
                 size="small"
                 type="number"
                 label="Aviso disco libre mín. (MB)"
-                inputProps={{ min: 128, step: 256 }}
+                inputProps={{ min: 128, step: 1 }}
                 value={minFreeDiskMb}
                 onChange={(e) =>
                   setMinFreeDiskMb(Math.max(128, Number(e.target.value) || 128))

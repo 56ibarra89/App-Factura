@@ -1,5 +1,10 @@
 import { useState, useMemo, useCallback, useRef } from "react";
-import { useOrderCommands, type Order, type OrderItem } from "../../orders";
+import {
+  useOrderCommands,
+  type IssuedInvoice,
+  type Order,
+  type OrderItem,
+} from "../../orders";
 import { useTaxConfig } from "../../settings";
 import {
   useOrderPromotionRehydration,
@@ -19,7 +24,7 @@ import { printerDispatcherService } from "../../devices";
 interface PendingMesaPrint {
   orderId: string;
   splitAccountId: string | null;
-  invoiceNumber: string;
+  invoice: IssuedInvoice;
   isCash: boolean;
   printed: boolean;
 }
@@ -45,8 +50,8 @@ export function useMesaCheckout(
   const [checkoutPromotionState, setCheckoutPromotionState] =
     useState<AppliedPromotion | null>(null);
   const [promotionRemoved, setPromotionRemoved] = useState(false);
-  const [createdInvoiceNumber, setCreatedInvoiceNumber] = useState<
-    string | undefined
+  const [createdInvoice, setCreatedInvoice] = useState<
+    IssuedInvoice | undefined
   >(undefined);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const rehydratedPromotion = useOrderPromotionRehydration(checkoutOrder);
@@ -130,7 +135,7 @@ export function useMesaCheckout(
       setParentOrderId(options?.parentOrderId ?? null);
       setCheckoutPromotionState(null);
       setPromotionRemoved(false);
-      setCreatedInvoiceNumber(undefined);
+      setCreatedInvoice(undefined);
       setIsPreviewOpen(true);
     },
     [],
@@ -145,7 +150,7 @@ export function useMesaCheckout(
     setParentOrderId(null);
     setCheckoutPromotionState(null);
     setPromotionRemoved(false);
-    setCreatedInvoiceNumber(undefined);
+    setCreatedInvoice(undefined);
     restoreFocus();
   }, [restoreFocus]);
 
@@ -154,7 +159,7 @@ export function useMesaCheckout(
       if (!checkoutOrder) return;
 
       const completePendingPrint = async (pending: PendingMesaPrint) => {
-        setCreatedInvoiceNumber(pending.invoiceNumber);
+        setCreatedInvoice(pending.invoice);
         const cashierPrinter =
           await printerDispatcherService.getCashierPrinter();
         if (pending.isCash) {
@@ -180,7 +185,7 @@ export function useMesaCheckout(
         setParentOrderId(null);
         setCheckoutPromotionState(null);
         setPromotionRemoved(false);
-        setCreatedInvoiceNumber(undefined);
+        setCreatedInvoice(undefined);
         restoreFocus();
       };
 
@@ -233,10 +238,10 @@ export function useMesaCheckout(
         ? {}
         : buildOrderPromotionSelection(checkoutPromotion);
 
-      let invoiceNumber: string | void;
+      let invoice: IssuedInvoice | void;
 
       if (isSubAccountCheckout && splitSelection && parentOrderId) {
-        invoiceNumber = await splitCheckoutOrder(parentOrderId, {
+        invoice = await splitCheckoutOrder(parentOrderId, {
           mode: splitSelection.mode,
           accountName: splitSelection.accountName,
           subAccountAmount: splitSelection.amount,
@@ -249,6 +254,7 @@ export function useMesaCheckout(
           payments: form.payments,
           customerName: form.customerName,
           customerPhone: form.customerPhone,
+          customerRuc: form.customerRuc,
           orderType: form.orderType,
           customerAddress: form.customerAddress,
           ...promotionSelection,
@@ -275,7 +281,7 @@ export function useMesaCheckout(
           }
         }
 
-        invoiceNumber = await finalizeOrder(checkoutOrder.id, {
+        invoice = await finalizeOrder(checkoutOrder.id, {
           ...totals,
           expectedUpdatedAt: snapshotUpdatedAt,
           customerId: form.customerId,
@@ -284,6 +290,7 @@ export function useMesaCheckout(
           payments: form.payments,
           customerName: form.customerName,
           customerPhone: form.customerPhone,
+          customerRuc: form.customerRuc,
           orderType: form.orderType,
           customerAddress: form.customerAddress,
           ...promotionSelection,
@@ -291,7 +298,7 @@ export function useMesaCheckout(
         });
       }
 
-      if (!invoiceNumber) {
+      if (!invoice?.invoiceNumber) {
         throw new Error("El backend no devolvió un número de factura.");
       }
       if (isSubAccountCheckout && splitSelection && parentOrderId) {
@@ -303,7 +310,7 @@ export function useMesaCheckout(
       pendingPrintRef.current = {
         orderId: checkoutOrder.id,
         splitAccountId: splitSelection?.accountId ?? null,
-        invoiceNumber,
+        invoice,
         isCash:
           form.payments?.some((payment) => payment.method === "EFECTIVO") ??
           form.paymentMethod === "EFECTIVO",
@@ -335,7 +342,7 @@ export function useMesaCheckout(
     checkoutOrder,
     checkoutPromotion,
     setCheckoutPromotion,
-    createdInvoiceNumber,
+    createdInvoice,
     isPreviewOpen,
     checkoutCart,
     checkoutSubTotal,

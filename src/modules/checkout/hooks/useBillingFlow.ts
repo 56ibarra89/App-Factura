@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { CheckoutFormValues } from "../model/checkout.types";
-import type { Order, OrderCreationResult } from "../../orders";
+import type { IssuedInvoice, Order, OrderCreationResult } from "../../orders";
 import { receiptPrinter, type ReceiptPrinter } from "../../../shared/printing";
 import { printerDispatcherService } from "../../devices";
 import { ApiClientError, getApiBaseUrl } from "../../../shared/api";
@@ -22,7 +22,7 @@ interface UseBillingFlowOptions {
   finalizeTableOrder(
     orderId: string,
     form: CheckoutFormValues,
-  ): Promise<string | void>;
+  ): Promise<IssuedInvoice | void>;
   clearCart(): void;
   resetDelivery(): void;
   closePreview(): void;
@@ -57,8 +57,8 @@ export function useBillingFlow({
   printer = receiptPrinter,
 }: UseBillingFlowOptions) {
   const navigate = useNavigate();
-  const [createdInvoiceNumber, setCreatedInvoiceNumber] = useState<
-    string | undefined
+  const [createdInvoice, setCreatedInvoice] = useState<
+    IssuedInvoice | undefined
   >();
   const pendingPrintRef = useRef<PendingPrint | null>(null);
 
@@ -68,7 +68,7 @@ export function useBillingFlow({
     if (!isPreviewOpen) {
       const pending = pendingPrintRef.current;
       pendingPrintRef.current = null;
-      setCreatedInvoiceNumber(undefined);
+      setCreatedInvoice(undefined);
       if (pending) {
         if (pending.sendToKitchen) {
           pending.sendToKitchen = false;
@@ -85,8 +85,11 @@ export function useBillingFlow({
 
   const completeAndPrint = useCallback(
     async (pending: PendingPrint) => {
-      const { orderId, invoiceNumber, isCash } = pending;
-      setCreatedInvoiceNumber(invoiceNumber || `PED-${orderId.slice(-6).toUpperCase()}`);
+      const { orderId, invoiceNumber, invoiceResolution, isCash } = pending;
+      setCreatedInvoice({
+        invoiceNumber: invoiceNumber || `PED-${orderId.slice(-6).toUpperCase()}`,
+        invoiceResolution,
+      });
 
       if (pending.sendToKitchen) {
         await sendOrderToKitchen(orderId);
@@ -134,17 +137,18 @@ export function useBillingFlow({
 
         if (tableId) {
           if (isCheckoutMode && activeOrder) {
-            const invoiceNumber = await finalizeTableOrder(
+            const invoice = await finalizeTableOrder(
               activeOrder.id,
               form,
             );
-            if (!invoiceNumber) {
+            if (!invoice?.invoiceNumber) {
               throw new Error("El backend no devolvió un número de factura.");
             }
 
             pendingPrintRef.current = {
               orderId: activeOrder.id,
-              invoiceNumber,
+              invoiceNumber: invoice.invoiceNumber,
+              invoiceResolution: invoice.invoiceResolution,
               isCash,
               printed: false,
               sendToKitchen: false,
@@ -223,7 +227,7 @@ export function useBillingFlow({
   );
 
   return {
-    createdInvoiceNumber,
+    createdInvoice,
     handleFinalConfirm,
   };
 }

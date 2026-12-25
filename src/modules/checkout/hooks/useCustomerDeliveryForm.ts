@@ -73,6 +73,7 @@ export function useCustomerDeliveryForm({
   const [customerPhone, setCustomerPhone] = useState(
     initialPhone || getPreferredOrRecentPhone(initialCustomer),
   );
+  const [customerRuc, setCustomerRuc] = useState("");
   const [orderType, setOrderType] = useState<OrderType>(initialOrderType);
   const [customerAddress, setCustomerAddress] = useState(
     initialAddress || getPreferredOrRecentAddress(initialCustomer),
@@ -94,6 +95,7 @@ export function useCustomerDeliveryForm({
       ) {
         setSelectedCustomer(null);
         setCustomerPhone("");
+        setCustomerRuc("");
         setCustomerAddress("");
       }
     },
@@ -150,6 +152,7 @@ export function useCustomerDeliveryForm({
     if (!open) return;
     setCustomerName(initialCustomer?.name ?? "");
     setSelectedCustomer(initialCustomer);
+    setCustomerRuc("");
     setCustomerPhone(
       initialPhone || getPreferredOrRecentPhone(initialCustomer),
     );
@@ -219,6 +222,7 @@ export function useCustomerDeliveryForm({
       setCustomerName(customer.name);
       if (customer.id === selectedCustomer?.id) return;
       setSelectedCustomer(customer);
+      if (selectedCustomer) setCustomerRuc("");
 
       setCustomerPhone((currentPhone) => {
         const trimmedCurrent = currentPhone.trim();
@@ -300,6 +304,8 @@ export function useCustomerDeliveryForm({
     setCustomerName: handleCustomerNameChange,
     customerPhone,
     setCustomerPhone,
+    customerRuc,
+    setCustomerRuc,
     orderType,
     setOrderType,
     customerAddress,

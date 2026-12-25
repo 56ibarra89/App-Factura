@@ -445,7 +445,8 @@ export default function TablesPage() {
           hideDeliveryOption={true}
           disableRestoreFocus
           disableEnforceFocus
-          invoiceNumber={checkout.createdInvoiceNumber}
+          invoiceNumber={checkout.createdInvoice?.invoiceNumber}
+          invoiceResolution={checkout.createdInvoice?.invoiceResolution}
           cashierName={checkout.checkoutOrder.cashierName}
         />
       )}

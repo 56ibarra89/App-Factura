@@ -253,7 +253,15 @@ test("R01: el pedido conserva el contacto puntual y la ficha solo recibe datos n
 
   const dialog = fs.readFileSync(path.join(checkoutRoot, "hooks/useCheckoutDialog.ts"), "utf8");
   const confirmFlow = dialog.slice(dialog.indexOf("const executeFinalSubmission"), dialog.indexOf("const handleSaveCustomer"));
-  assert.match(confirmFlow, /customerId: selectedCustomerId,\s*customerName,\s*customerPhone,[\s\S]*?customerAddress,/);
+  assert.match(confirmFlow, /customerId: selectedCustomerId,\s*customerName,\s*customerPhone,\s*customerRuc,[\s\S]*?customerAddress,/);
+  assert.equal(exports.normalizeCustomerRuc(" ruc-prueba-1 "), "RUC-PRUEBA-1");
+  assert.equal(exports.normalizeCustomerRuc("  "), undefined);
+  assert.equal(exports.isCustomerNameMissingForRuc("RUC-PRUEBA-1", " "), true);
+  assert.equal(exports.isCustomerNameMissingForRuc("RUC-PRUEBA-1", "Ana"), false);
+  assert.equal(exports.isCustomerNameMissingForRuc("", ""), false);
+  const sync = fs.readFileSync(path.join(modulesRoot, "orders/api/backendSync.ts"), "utf8");
+  assert.equal(sync.match(/customerRuc: (?:order|command)\.customerRuc,/g)?.length, 3);
+  assert.match(sync, /customerRuc: backendOrder\.customerRuc \|\| undefined,/);
   assert.doesNotMatch(confirmFlow, /customerRepository|handleSaveCustomer/);
 });
 
@@ -2269,4 +2277,317 @@ test("Facturar suma presentaciones por producto y protege los pedidos que no se 
   ]) {
     assert.equal(canClearDraft([...items, protectedLine]), false);
   }
+});
+
+test("contingency offers the missing authority actions and only sends complete activations", async () => {
+  const { default: ts } = await import("typescript");
+  const source = fs.readFileSync(
+    path.join(modulesRoot, "contingency/model/cloudActivationDomain.ts"),
+    "utf8",
+  );
+  const domain = {};
+  new Function(
+    "exports",
+    ts.transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText,
+  )(domain);
+  const { buildActivateHerokuPayload, resolvePendingAuthorityAction } = domain;
+
+  const actionFor = (nodeRole, operationalMode) =>
+    resolvePendingAuthorityAction({ nodeRole, operationalMode });
+  assert.equal(actionFor("sender", "uncertain_blocked"), "confirm_local");
+  assert.equal(actionFor("receiver", "read_only_query"), "activate_heroku");
+  assert.equal(actionFor("sender", "local"), null);
+  assert.equal(actionFor("sender", "recovery"), null);
+  assert.equal(actionFor("receiver", "contingency"), null);
+  assert.equal(resolvePendingAuthorityAction(null), null);
+
+  const form = {
+    ...domain.EMPTY_CLOUD_ACTIVATION_FORM,
+    reason: " Equipo dañado ",
+    localPoweredOff: true,
+  };
+  assert.equal(buildActivateHerokuPayload(domain.EMPTY_CLOUD_ACTIVATION_FORM), null);
+  assert.equal(buildActivateHerokuPayload({ ...form, localPoweredOff: false }), null);
+  assert.equal(buildActivateHerokuPayload({ ...form, reason: " " }), null);
+  assert.equal(buildActivateHerokuPayload({ ...form, allowBilling: true }), null);
+  assert.equal(
+    buildActivateHerokuPayload({
+      ...form,
+      isolationMethod: "API_FENCED_VERIFIED",
+      fenceToken: "corto",
+    }),
+    null,
+  );
+
+  assert.deepEqual(buildActivateHerokuPayload(form), {
+    incidentReason: "Equipo dañado",
+    isolationMethod: "PHYSICAL_POWER_OFF_ATTESTED",
+    attestedLocalPoweredOffOrServiceDisabled: true,
+    allowedOperations: {
+      orders: true,
+      kitchen: true,
+      cash: true,
+      payments: false,
+      invoicing: false,
+      cancellations: false,
+    },
+  });
+  const billing = buildActivateHerokuPayload({
+    ...form,
+    allowBilling: true,
+    correlativoId: "rango-emergencia",
+  });
+  assert.equal(billing.contingencyCorrelativoId, "rango-emergencia");
+  assert.equal(billing.allowedOperations.payments, true);
+  assert.equal(billing.allowedOperations.invoicing, true);
+
+  const uncertain = { uncertainShiftIds: ["turno-1"], uncertainTableIds: ["F2-M7"] };
+  assert.deepEqual(
+    domain.listUncertainEntities({ operationalMode: "contingency", ...uncertain }),
+    [
+      { type: "SHIFT", id: "turno-1", label: "Turno de caja abierto" },
+      { type: "MESA", id: "F2-M7", label: "Piso 2 · Mesa 7" },
+    ],
+  );
+  assert.deepEqual(
+    domain.listUncertainEntities({ operationalMode: "read_only_query", ...uncertain }),
+    [],
+  );
+});
+
+test("la factura imprime los datos que exige la DGI y marca las anuladas", async () => {
+  const ts = await import("typescript");
+  const React = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const jsxRuntime = await import("react/jsx-runtime");
+  const load = (file, require) => {
+    const exports = {};
+    new Function("require", "exports", ts.transpileModule(
+      fs.readFileSync(path.join(modulesRoot, file), "utf8"),
+      { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } },
+    ).outputText)(require, exports);
+    return exports;
+  };
+  const element = ({ children }) => React.createElement("div", null, children);
+  let ruc = "J0000000000001";
+  const { default: TicketPrint } = load("invoices/ui/TicketPrint.tsx", (id) => {
+    if (id === "react/jsx-runtime") return jsxRuntime;
+    if (id === "@mui/material") return { Box: element, Typography: element, GlobalStyles: () => null };
+    if (id.endsWith("/settings")) return {
+      useCompanySettings: () => ({ config: { businessName: "Pizza To Go", ruc, address: "", phone: "", email: "caja@ejemplo.test", ticketFooter: "", logoUrl: "" } }),
+      useGeneralSettings: () => ({ config: { currencySymbol: "C$" } }),
+    };
+    if (id.endsWith("/auth")) return { useAuth: () => ({ username: "caja" }) };
+    if (id.endsWith("/format")) return { BUSINESS_TIME_ZONE: "America/Managua", formatItemName: (name) => name };
+    throw new Error(`Dependencia inesperada: ${id}`);
+  });
+  const print = (props) => renderToStaticMarkup(React.createElement(TicketPrint, {
+    cart: [], subTotal: 100, taxAmount: 15, total: 115, ...props,
+  }));
+
+  const invoice = print({ invoiceNumber: "DIC26-A-001", invoiceResolution: "RES-2026-01" });
+  assert.match(invoice, /RUC: J0000000000001/);
+  assert.match(invoice, /Resolución DGI: RES-2026-01/);
+  assert.doesNotMatch(print({ invoiceNumber: "PED-ABC123", invoiceResolution: "RES-2026-01" }), /Resolución DGI/);
+  ruc = "";
+  assert.doesNotMatch(print({ invoiceNumber: "DIC26-A-001" }), /RUC|Resolución DGI/);
+
+  const cart = [
+    { name: "Pizza", size: "único", quantity: 3, giftQuantity: 1, price: 150, extras: [] },
+    { name: "Agua", size: "único", quantity: 1, price: 30, extras: [] },
+  ];
+  const detailed = print({ cart, invoiceNumber: "DIC26-A-001" });
+  assert.match(detailed, /Correo: caja@ejemplo\.test/);
+  assert.match(detailed, /300\.00.*P\. unit\.: 150\.00.*Cortesía: 1 sin valor comercial.*P\. unit\.: 30\.00/);
+  assert.equal(detailed.match(/Cortesía/g).length, 1);
+  assert.doesNotMatch(detailed, /ANULADO|RUC del cliente/);
+  assert.match(
+    print({ cart, invoiceNumber: "DIC26-A-001", customerName: "Ana", customerRuc: "RUC-PRUEBA-1" }),
+    /Cliente: Ana.*RUC del cliente: RUC-PRUEBA-1/,
+  );
+  assert.match(print({ cart, invoiceNumber: "DIC26-A-001", cancelled: true }), /ANULADO/);
+});
+
+const loadFiscalTools = async () => {
+  const ts = await import("typescript");
+  const jsxRuntime = await import("react/jsx-runtime");
+  const mui = new Proxy({}, { get: (_target, name) => String(name) });
+  const loadModule = (file, require) => {
+    const exports = {};
+    new Function("require", "exports", ts.transpileModule(
+      fs.readFileSync(path.join(modulesRoot, "fiscal", file), "utf8"),
+      { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } },
+    ).outputText)((id) => {
+      if (id.endsWith("shared/format")) return format;
+      if (id.endsWith("model/invoiceRange")) return invoiceRange;
+      const found = require(id);
+      return found === mui || found === jsxRuntime ? found : { __esModule: true, ...found };
+    }, exports);
+    return exports;
+  };
+  const load = (file, require) => loadModule(file, require).default;
+  let invoiceRange;
+  const format = loadModule("../../shared/format/businessTime.ts");
+  invoiceRange = loadModule("model/invoiceRange.ts");
+  // React mínimo: conserva el estado entre dibujos y ejecuta los efectos una vez.
+  const mount = (loadComponent, props) => {
+    const slots = [];
+    let index = 0;
+    const slot = (initial) => {
+      const at = index++;
+      if (!(at in slots)) slots[at] = typeof initial === "function" ? initial() : initial;
+      return [slots[at], (next) => { slots[at] = typeof next === "function" ? next(slots[at]) : next; }];
+    };
+    const Component = loadComponent({
+      useState: slot,
+      useEffect: (effect) => { const [ran, setRan] = slot(false); if (!ran) { setRan(true); effect(); } },
+    });
+    return () => { index = 0; return Component(props); };
+  };
+  const find = (node, matches) => {
+    if (!node || typeof node !== "object") return undefined;
+    if (Array.isArray(node)) {
+      for (const child of node) { const found = find(child, matches); if (found) return found; }
+      return undefined;
+    }
+    return matches(node) ? node : find(node.props?.children, matches);
+  };
+  const mountForm = (props) => mount((react) => load("ui/admin/CorrelativoFormModal.tsx", (id) => {
+    if (id === "react") return { default: react, ...react };
+    if (id === "react/jsx-runtime") return jsxRuntime;
+    return mui;
+  }), props);
+  const type = (form, name, value) => find(form(), (node) => node.props?.name === name)
+    .props.onChange({ target: { name, value } });
+  const press = (form, label) => find(form(), (node) => node.type === "Button" && node.props.children === label)
+    .props.onClick();
+  const invoiceUsage = loadModule("model/invoiceUsage.ts");
+  return { load, mount, find, mountForm, type, press, invoiceRange, invoiceUsage, format, jsxRuntime, mui };
+};
+
+test("editar un talonario actualiza ese talonario y no crea otro, aunque esté agotado", async () => {
+  const { load, mount, find, mountForm, type, press, jsxRuntime, mui } = await loadFiscalTools();
+  const calls = [];
+  const range = {
+    id: "rango-1", documentType: "Factura", resolutionNumber: "RES-1", prefix: "A-",
+    startNumber: 1, endNumber: 3, currentNumber: 4, status: "Agotado",
+    issueDate: new Date("2026-12-01T18:00:00Z"), expirationDate: new Date("2027-12-31T18:00:00Z"),
+  };
+
+  const page = mount((react) => load("pages/FiscalSequencesPage.tsx", (id) => {
+    if (id === "react") return { default: react, ...react };
+    if (id === "react/jsx-runtime") return jsxRuntime;
+    if (id === "@mui/material") return mui;
+    if (id.endsWith("useCorrelativos")) return { useCorrelativos: () => ({
+      correlativos: [range], loading: false,
+      saveCorrelativo: async (data) => calls.push(["crear", data]),
+      updateCorrelativo: async (...args) => calls.push(["actualizar", ...args]),
+    }) };
+    if (id.endsWith("CorrelativoTable")) return { default: "Tabla" };
+    if (id.endsWith("CorrelativoFormModal")) return { default: "Formulario" };
+    return { default: id, BackButton: "Volver", ConfirmDialog: "Confirmar", PageHeader: "Encabezado" };
+  }), {});
+  find(page(), (node) => node.type === "Tabla").props.onUpdate(range);
+  const formProps = find(page(), (node) => node.type === "Formulario").props;
+  assert.equal(formProps.initialData, range);
+
+  const form = mountForm(formProps);
+  form();
+  type(form, "resolutionNumber", "RES-2");
+  await press(form, "Actualizar");
+
+  assert.equal(find(form(), (node) => node.props?.severity === "error"), undefined);
+  assert.deepEqual(calls, [["actualizar", "rango-1", { id: "rango-1", resolutionNumber: "RES-2" }]]);
+});
+
+test("un talonario nuevo empieza vacío, exige los datos autorizados y sirve todo su último día", async () => {
+  const { find, mountForm, type, press } = await loadFiscalTools();
+  const saved = [];
+  const form = mountForm({
+    open: true, initialData: null, activeRange: { id: "rango-1", resolutionNumber: "RES-1" },
+    onClose: () => {}, onSave: async (data) => saved.push(data),
+  });
+  form();
+  for (const name of ["resolutionNumber", "prefix", "startNumber", "endNumber", "currentNumber", "issueDate", "expirationDate"]) {
+    assert.equal(find(form(), (node) => node.props?.name === name).props.value, "", name);
+  }
+  const error = () => find(form(), (node) => node.props?.severity === "error")?.props.children;
+
+  type(form, "resolutionNumber", "RES-2");
+  await press(form, "Guardar");
+  assert.match(error(), /rango inicial y el rango final/);
+  type(form, "startNumber", "501");
+  type(form, "endNumber", "1000");
+  await press(form, "Guardar");
+  assert.match(error(), /fecha de aprobación y la fecha de vencimiento/);
+  assert.deepEqual(saved, []);
+
+  type(form, "issueDate", "2026-12-01");
+  type(form, "expirationDate", "2027-12-31");
+  assert.match([find(form(), (node) => node.props?.severity === "warning").props.children].flat().join(""), /RES-1 pasará a Vencido/);
+  await press(form, "Guardar");
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].currentNumber, 501);
+  assert.equal(saved[0].expirationDate.toISOString(), "2028-01-01T05:59:59.999Z");
+
+  type(form, "status", "Reservado");
+  await press(form, "Guardar");
+  assert.match(error(), /prefijo propio/);
+  assert.equal(saved.length, 1);
+});
+
+test("el reporte mensual exporta las columnas de la guía de la DGI y señala los saltos", async () => {
+  const {
+    invoiceUsage: { buildUsedInvoicesCsv, buildVoidedInvoicesCsv, getNumberingGaps, getPreviousMonth },
+  } = await loadFiscalTools();
+  const range = (series, firstNumber, lastNumber, resolutionNumber = "RES-1") => ({
+    resolutionNumber, series, firstNumber, lastNumber,
+    firstInvoiceNumber: "", lastInvoiceNumber: "", count: lastNumber - firstNumber + 1,
+  });
+
+  // 1 de enero en UTC, pero todavía 31 de diciembre en Managua.
+  assert.equal(getPreviousMonth(new Date("2027-01-01T05:00:00Z")), "2026-11");
+  assert.equal(getPreviousMonth(new Date("2027-01-01T06:00:00Z")), "2026-12");
+
+  assert.deepEqual(getNumberingGaps([range("A-", 1, 2), range("A-", 4, 6), range("A-", 9, 9), range("E-", 1, 1)]), ["A-3", "A-7 a A-8"]);
+  assert.deepEqual(getNumberingGaps([range("", 1, 5), range("", 501, 502, "RES-2")]), []);
+
+  assert.equal(
+    buildUsedInvoicesCsv([range("A-", 1, 2)], ' Local "Centro", 1 '),
+    '"Sucursal","Factura inicial","Factura final","Serie"\r\n"Local ""Centro"", 1","1","2","A-"',
+  );
+  // Anulada a las 11 p. m. del 31 de diciembre en Managua.
+  assert.equal(
+    buildVoidedInvoicesCsv([{ series: "A-", number: 2, voidedAt: "2027-01-01T05:00:00.000Z" }], "Centro"),
+    '"Sucursal","No. factura anulada","Serie","Fecha de anulación"\r\n"Centro","2","A-","31/12/2026"',
+  );
+});
+
+test("los avisos de talonarios cuentan las facturas y el vencimiento en horario de Managua", async () => {
+  const { invoiceRange: { getRangeAlerts, getRangeUsage } } = await loadFiscalTools();
+  const range = (data) => ({
+    resolutionNumber: "RES-1", startNumber: 1, endNumber: 100, currentNumber: 1, status: "Activo",
+    expirationDate: new Date("2028-01-01T05:59:59.999Z"), ...data,
+  });
+  const reserved = range({ resolutionNumber: "EMG-1", status: "Reservado" });
+  const messages = (ranges, now = "2026-12-25T18:00:00Z") =>
+    getRangeAlerts(ranges, new Date(now)).map(({ severity, message }) => `${severity}: ${message}`);
+
+  assert.deepEqual(getRangeUsage(range({ currentNumber: 101 })), { total: 100, used: 100, remaining: 0 });
+  assert.deepEqual(messages([range(), reserved]), []);
+  assert.deepEqual(messages([]).map((text) => text.split(":")[0]), ["error", "info"]);
+  assert.deepEqual(messages([range({ currentNumber: 90 }), reserved]), []);
+  assert.match(messages([range({ currentNumber: 91 }), reserved])[0], /warning: .*quedan 10 de 100/);
+  assert.match(messages([range(), { ...reserved, currentNumber: 101 }])[0], /error: .*emergencias EMG-1 ya no tiene facturas/);
+
+  // Las 11 p. m. del 31 en Managua ya son 1 de enero en UTC.
+  assert.match(messages([range(), reserved], "2028-01-01T05:00:00Z")[0], /vence hoy/);
+  assert.match(messages([range(), reserved], "2028-01-01T06:00:00Z")[0], /ya venció/);
+  assert.match(messages([range(), reserved], "2027-12-01T18:00:00Z")[0], /vence en 30 días/);
+  assert.deepEqual(messages([range(), reserved], "2027-11-30T18:00:00Z"), []);
 });
