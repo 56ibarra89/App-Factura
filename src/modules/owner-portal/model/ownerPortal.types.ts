@@ -5,6 +5,7 @@ export type PosOperationalMode =
   | "local"
   | "read_only_query"
   | "contingency"
+  | "cloud_primary"
   | "recovery"
   | "fenced_isolated"
   | "uncertain_blocked";

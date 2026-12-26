@@ -113,7 +113,9 @@ export function describeOwnerFreshness(
   const modeBadgeLabel =
     freshness.operationalMode === "local"
       ? "Servidor Local"
-      : freshness.operationalMode === "contingency"
+      : freshness.operationalMode === "cloud_primary"
+        ? "Solo Nube"
+        : freshness.operationalMode === "contingency"
         ? "Contingencia en Nube"
         : freshness.operationalMode === "recovery"
           ? "Recuperación (Escritura Bloqueada)"
@@ -127,12 +129,15 @@ export function describeOwnerFreshness(
     ? `Última confirmación: ${formatBusinessDateTime(freshness.lastConfirmedBatchAt)}`
     : "Sin confirmación registrada";
 
-  if (freshness.operationalMode === "local") {
+  if (
+    freshness.operationalMode === "local" ||
+    freshness.operationalMode === "cloud_primary"
+  ) {
     return {
       severity: "success",
       modeBadgeLabel,
       statusBadgeLabel: "En vivo",
-      lastUpdatedText: `Servidor local al día (${formatBusinessDateTime(freshness.serverTimestamp)})`,
+      lastUpdatedText: `${freshness.operationalMode === "local" ? "Servidor local" : "Nube"} al día (${formatBusinessDateTime(freshness.serverTimestamp)})`,
       headline: freshness.notice,
     };
   }

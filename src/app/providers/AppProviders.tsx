@@ -5,6 +5,7 @@ import { CatalogProvider } from "../../modules/catalog";
 import { OrderProvider } from "../../modules/orders";
 import { logService } from "../../modules/audit";
 import { ErrorBoundary } from "../../shared/ui";
+import { CloudAddressMemory } from "./CloudAddressMemory";
 
 export function AppProviders({ children }: PropsWithChildren) {
   const handleAppError = (error: Error) => {
@@ -20,6 +21,7 @@ export function AppProviders({ children }: PropsWithChildren) {
   return (
     <ErrorBoundary onError={handleAppError}>
       <AuthProvider>
+        <CloudAddressMemory />
         <UserDirectoryProvider>
           <CatalogProvider>
             <OrderProvider>{children}</OrderProvider>

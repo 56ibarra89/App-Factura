@@ -14,7 +14,11 @@ const QUEUE_REFRESH_MS = 15_000;
  * abrir o actualizar la pantalla y cuando el envío pierde o recupera la conexión, para no
  * mantenerla despierta sin necesidad.
  */
-export function useSyncOverview(authority: WriteAuthoritySnapshot | null) {
+export function useSyncOverview(
+  authority: WriteAuthoritySnapshot | null,
+  localOnly = false,
+  cloudOnly = false,
+) {
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [peer, setPeer] = useState<SyncPeerStatus | null>(null);
   const [peerFailed, setPeerFailed] = useState(false);
@@ -80,7 +84,14 @@ export function useSyncOverview(authority: WriteAuthoritySnapshot | null) {
   }, [connectionLost, loadPeer]);
 
   return {
-    overview: buildSyncOverview({ authority, status, peer, peerFailed }),
+    overview: buildSyncOverview({
+      authority,
+      status,
+      peer,
+      peerFailed,
+      localOnly,
+      cloudOnly,
+    }),
     peerCheckedAt: peer?.checkedAt ?? null,
     statusError,
     retrying,

@@ -136,6 +136,53 @@ export function getApiBaseUrlOverride(env?: Record<string, string | undefined>):
     normalizeConfiguredApiBaseUrl(env?.VITE_API_BASE_URL);
 }
 
+function isLocalHost(host: string): boolean {
+  const [first, second] = host.split(".").map(Number);
+  return isPrivateIpv4(host) ||
+    (isIP(host) === 4 && (first === 127 || (first === 100 && second >= 64 && second <= 127))) ||
+    host === "localhost" || host === "[::1]" || host.endsWith(".local");
+}
+
+export type ServerKind = "local" | "cloud";
+
+export function isServerKind(value: unknown): value is ServerKind {
+  return value === "local" || value === "cloud";
+}
+
+export interface SavedServers {
+  localUrl: string | null;
+  cloudUrl: string | null;
+}
+
+/**
+ * Direcciones que recuerda esta computadora. Las instalaciones anteriores sólo guardaron la que
+ * está en uso: se clasifica por su dirección hasta que el usuario guarde la otra.
+ */
+export function resolveSavedServers(
+  configFileContent: string | null,
+  activeUrl: string | null,
+): SavedServers {
+  let saved: SavedServers = { localUrl: null, cloudUrl: null };
+  try {
+    const parsed: unknown = JSON.parse(configFileContent ?? "");
+    if (isRecord(parsed)) {
+      saved = {
+        localUrl: validateSetupApiBaseUrl(parsed.localApiBaseUrl),
+        cloudUrl: validateSetupApiBaseUrl(parsed.cloudApiBaseUrl),
+      };
+    }
+  } catch {
+    // Sin archivo o con un archivo inválido, sólo se conoce la dirección en uso.
+  }
+  if (!activeUrl || saved.localUrl === activeUrl || saved.cloudUrl === activeUrl) {
+    return saved;
+  }
+  // Si la nube ya es otra, la dirección en uso sólo puede ser la del local.
+  return isLocalHost(new URL(activeUrl).hostname) || saved.cloudUrl
+    ? { ...saved, localUrl: saved.localUrl ?? activeUrl }
+    : { ...saved, cloudUrl: saved.cloudUrl ?? activeUrl };
+}
+
 export function validateSetupApiBaseUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 2048) return null;
   const address = value.trim();
@@ -145,12 +192,7 @@ export function validateSetupApiBaseUrl(value: unknown): string | null {
     const url = new URL(address.includes("://") ? address : `http://${address}`);
     if (url.username || url.password || url.search || url.hash) return null;
 
-    const host = url.hostname;
-    const [first, second] = host.split(".").map(Number);
-    const isLocal = isPrivateIpv4(host) ||
-      (isIP(host) === 4 && (first === 127 || (first === 100 && second >= 64 && second <= 127))) ||
-      host === "localhost" || host === "[::1]" || host.endsWith(".local");
-    if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocal)) return null;
+    if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocalHost(url.hostname))) return null;
     return normalizeConfiguredApiBaseUrl(url.href);
   } catch {
     return null;

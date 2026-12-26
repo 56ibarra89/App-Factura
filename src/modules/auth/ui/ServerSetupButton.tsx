@@ -9,6 +9,8 @@ import {
   DialogTitle,
   Stack,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from "@mui/material";
 import {
@@ -26,10 +28,16 @@ interface VerifiedDestinationState {
   identity: ServerIdentityInfo | null;
 }
 
+type ServerKind = "local" | "cloud";
+
+const EMPTY_SERVERS: Record<ServerKind, string> = { local: "", cloud: "" };
+
 export function ServerSetupButton({ disabled }: { disabled: boolean }) {
   const runtime = typeof window !== "undefined" ? window.runtimeConfig : undefined;
   const [open, setOpen] = useState(false);
   const [address, setAddress] = useState("");
+  const [kind, setKind] = useState<ServerKind>("local");
+  const [saved, setSaved] = useState(EMPTY_SERVERS);
   const [managed, setManaged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [verified, setVerified] = useState<VerifiedDestinationState | null>(null);
@@ -45,6 +53,8 @@ export function ServerSetupButton({ disabled }: { disabled: boolean }) {
     try {
       const setup = await runtime.getServerSetup();
       if (!setup) throw new Error("Configuración no disponible");
+      setSaved({ local: setup.localUrl ?? "", cloud: setup.cloudUrl ?? "" });
+      setKind(setup.cloudUrl === setup.apiBaseUrl ? "cloud" : "local");
       setAddress(setup.apiBaseUrl);
       setManaged(setup.managed);
     } catch {
@@ -65,7 +75,7 @@ export function ServerSetupButton({ disabled }: { disabled: boolean }) {
     }
     try {
       const result = await (save
-        ? runtime.saveServer(address)
+        ? runtime.saveServer(address, kind)
         : runtime.testServer(address));
       if (!result.success) {
         setError(result.error);
@@ -102,6 +112,17 @@ export function ServerSetupButton({ disabled }: { disabled: boolean }) {
             }
           : null) ?? (await probeServerIdentity(result.apiBaseUrl, 3500));
 
+      if (kind === "local" && probed?.nodeRole === "receiver") {
+        setError("Esa dirección es de la nube. Elige «Nube» para usarla.");
+        return;
+      }
+      if (kind === "cloud" && probed?.nodeRole === "sender") {
+        setError(
+          "Esa dirección es del servidor local. Elige «Servidor local» para usarla.",
+        );
+        return;
+      }
+
       setAddress(result.apiBaseUrl);
       setVerified({
         apiBaseUrl: result.apiBaseUrl,
@@ -137,12 +158,40 @@ export function ServerSetupButton({ disabled }: { disabled: boolean }) {
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
             Servidor en uso · {configuredUrl || "Sin configurar"}
           </Typography>
+          <ToggleButtonGroup
+            exclusive
+            fullWidth
+            size="small"
+            color="primary"
+            aria-label="Servidor que quieres usar"
+            value={kind}
+            disabled={busy || managed}
+            onChange={(_event, value: ServerKind | null) => {
+              if (!value) return;
+              setKind(value);
+              setAddress(saved[value]);
+              setVerified(null);
+              setError("");
+            }}
+            sx={{ mb: 1 }}
+          >
+            <ToggleButton value="local">Servidor local</ToggleButton>
+            <ToggleButton value="cloud">Nube</ToggleButton>
+          </ToggleButtonGroup>
           <TextField
             autoFocus
             fullWidth
             margin="dense"
-            label="Servidor que quieres probar"
-            placeholder="192.168.1.50:3000 o https://pizzatogo-api.herokuapp.com"
+            label={
+              kind === "local"
+                ? "Dirección del servidor local"
+                : "Enlace de la nube"
+            }
+            placeholder={
+              kind === "local"
+                ? "192.168.1.50:3000"
+                : "https://mi-nube.herokuapp.com"
+            }
             helperText={
               managed
                 ? "La dirección está fijada por variable administrada en esta terminal."

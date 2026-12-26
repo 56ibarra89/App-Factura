@@ -3,7 +3,21 @@ import {
   normalizeApiBaseUrl,
   type ServerIdentityInfo,
 } from "../../../shared/api";
-import type { TargetServerEvaluation } from "./contingency.types";
+import type { ServerKind, TargetServerEvaluation } from "./contingency.types";
+
+/** Evita guardar la dirección de la nube como local, o al revés. */
+export function findServerKindMismatch(
+  kind: ServerKind,
+  identity: Pick<ServerIdentityInfo, "nodeRole"> | null,
+): string | null {
+  if (kind === "local" && identity?.nodeRole === "receiver") {
+    return "Esa dirección es de la nube. Elige «Nube» para usarla.";
+  }
+  if (kind === "cloud" && identity?.nodeRole === "sender") {
+    return "Esa dirección es del servidor local. Elige «Servidor local» para usarla.";
+  }
+  return null;
+}
 
 export function evaluateTargetServerTransition(params: {
   currentBaseUrl: string;

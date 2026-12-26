@@ -1,4 +1,5 @@
 export { contingencyGateway } from "./api/contingencyGateway";
+export { rememberCloudAddress } from "./api/rememberCloudAddress";
 export {
   evaluateTargetServerTransition,
   executeGuidedServerSessionReset,
