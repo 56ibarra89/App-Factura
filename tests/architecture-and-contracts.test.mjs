@@ -2172,7 +2172,7 @@ test("Arranque: el límite de espera incluye la lectura de la respuesta de /heal
   const source = fs.readFileSync(path.join(modulesRoot, "health/api/healthApi.ts"), "utf8");
   const exports = {};
   const api = { getApiBaseUrl: () => "http://localhost:3000" };
-  let body = () => Promise.resolve({ status: "ok" });
+  let body = () => Promise.resolve({ status: "ok", database: "up" });
   const fetchHealth = async (_url, { signal }) => ({
     ok: true,
     headers: new Headers({ "content-type": "application/json" }),
@@ -2186,13 +2186,45 @@ test("Arranque: el límite de espera incluye la lectura de la respuesta de /heal
   body = () => Promise.reject(new SyntaxError("Respuesta incompleta"));
   assert.equal(await exports.checkBackendHealthApi(), false);
   body = (signal) => new Promise((resolve, reject) => {
-    const timer = setTimeout(() => resolve({ status: "ok" }), 100);
+    const timer = setTimeout(() => resolve({ status: "ok", database: "up" }), 100);
     signal.addEventListener("abort", () => {
       clearTimeout(timer);
       reject(signal.reason);
     }, { once: true });
   });
   assert.equal(await exports.checkBackendHealthApi(5), false);
+});
+
+test("Arranque: sin servidor configurado o ante otra página no se da por conectado", async () => {
+  const ts = await import("typescript");
+  const source = fs.readFileSync(path.join(modulesRoot, "health/api/healthApi.ts"), "utf8");
+  const exports = {};
+  const requested = [];
+  let baseUrl = "";
+  let response = () => Response.json({ status: "ok", database: "up" });
+  new Function("require", "exports", "fetch", ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText)(
+    () => ({ getApiBaseUrl: () => baseUrl }),
+    exports,
+    async (url) => {
+      requested.push(url);
+      return response();
+    },
+  );
+
+  assert.equal(await exports.checkBackendHealthApi(), false);
+  assert.deepEqual(requested, []);
+
+  baseUrl = "http://localhost:5173";
+  assert.equal(await exports.checkBackendHealthApi(), true);
+  // Vite y los alojamientos web responden 200 con su index.html a cualquier ruta.
+  response = () => new Response("<!doctype html>", {
+    headers: { "content-type": "text/html" },
+  });
+  assert.equal(await exports.checkBackendHealthApi(), false);
+  response = () => Response.json({ status: "ok" });
+  assert.equal(await exports.checkBackendHealthApi(), false);
 });
 
 test("Mi cuenta conserva la sesión ante una contraseña incorrecta y renueva un token vencido", async () => {

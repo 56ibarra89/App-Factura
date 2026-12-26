@@ -8,6 +8,9 @@ export const checkBackendHealthApi = async (
   timeoutMs = 4000,
 ): Promise<boolean> => {
   const baseUrl = getApiBaseUrl();
+  // Sin dirección, la consulta llegaría a quien sirve la página y no a la API.
+  if (!baseUrl) return false;
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -23,16 +26,10 @@ export const checkBackendHealthApi = async (
     if (!response.ok) {
       return false;
     }
-    const contentType = response.headers?.get?.("content-type") ?? "";
-    if (contentType.includes("application/json")) {
-      const payload = (await response.json()) as
-        | { status?: string; database?: string }
-        | null;
-      if (payload && payload.status && payload.status !== "ok") {
-        return false;
-      }
-    }
-    return true;
+    const payload = (await response.json()) as
+      | { status?: string; database?: string }
+      | null;
+    return payload?.status === "ok" && payload.database === "up";
   } catch {
     return false;
   } finally {
