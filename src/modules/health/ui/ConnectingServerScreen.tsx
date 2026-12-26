@@ -12,6 +12,7 @@ import WifiOffIcon from "@mui/icons-material/WifiOff";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import logoImg from "../../../assets/images/logo.png";
 import { ServerSetupButton } from "../../auth";
+import { getApiBaseUrl } from "../api/healthApi";
 import type { BackendConnectionStatus } from "../model/health.types";
 
 interface ConnectingServerScreenProps {
@@ -28,6 +29,8 @@ export const ConnectingServerScreen: React.FC<ConnectingServerScreenProps> = ({
   onRetry,
 }) => {
   const isDisconnected = status === "disconnected";
+  const isConfigured = Boolean(getApiBaseUrl());
+  const canConfigure = Boolean(window.runtimeConfig?.getServerSetup);
 
   return (
     <Box
@@ -109,88 +112,104 @@ export const ConnectingServerScreen: React.FC<ConnectingServerScreenProps> = ({
             Sistema de Facturación
           </Typography>
 
-          {}
-          <Chip
-            icon={isDisconnected ? <WifiOffIcon /> : <CircularProgress size={16} color="inherit" />}
-            label={
-              isDisconnected
-                ? "Esperando conexión..."
-                : "Conectando al servidor..."
-            }
-            sx={{
-              bgcolor: isDisconnected ? "error.main" : "info.main",
-              color: isDisconnected ? "error.contrastText" : "info.contrastText",
-              fontWeight: 600,
-              mb: 4,
-              px: 1.5,
-              py: 2.2,
-              borderRadius: 2,
-              fontSize: "0.9rem",
-            }}
-          />
+          {!isConfigured && (
+            <>
+              <Typography variant="h6" component="p" sx={{ mb: 1 }}>
+                Falta configurar el servidor
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {canConfigure
+                  ? "Esta computadora todavía no sabe a qué servidor conectarse. Indica la dirección para continuar."
+                  : "Define VITE_API_BASE_URL en el archivo .env y vuelve a iniciar la aplicación."}
+              </Typography>
+            </>
+          )}
 
-          {/* Spinner / Progress Indicator */}
-          <Box sx={{ position: "relative", display: "inline-flex", mb: 3 }}>
-            <CircularProgress
-              size={64}
-              thickness={4.5}
-              sx={{
-                color: isDisconnected ? "error.main" : "primary.main",
-              }}
-            />
-          </Box>
+          {isConfigured && (
+            <>
+              <Chip
+                icon={isDisconnected ? <WifiOffIcon /> : <CircularProgress size={16} color="inherit" />}
+                label={
+                  isDisconnected
+                    ? "Esperando conexión..."
+                    : "Conectando al servidor..."
+                }
+                sx={{
+                  bgcolor: isDisconnected ? "error.main" : "info.main",
+                  color: isDisconnected ? "error.contrastText" : "info.contrastText",
+                  fontWeight: 600,
+                  mb: 4,
+                  px: 1.5,
+                  py: 2.2,
+                  borderRadius: 2,
+                  fontSize: "0.9rem",
+                }}
+              />
 
-          {/* Message Text */}
-          <Typography
-            variant="body1"
-            sx={{
-              fontWeight: 600,
-              mb: 1,
-              color: "text.primary",
-            }}
-          >
-            {isDisconnected
-              ? "Reintentando conectar..."
-              : "Estableciendo conexión..."}
-          </Typography>
+              {/* Spinner / Progress Indicator */}
+              <Box sx={{ position: "relative", display: "inline-flex", mb: 3 }}>
+                <CircularProgress
+                  size={64}
+                  thickness={4.5}
+                  sx={{
+                    color: isDisconnected ? "error.main" : "primary.main",
+                  }}
+                />
+              </Box>
 
-          <Typography
-            variant="body2"
-            sx={{
-              color: "text.secondary",
-              maxWidth: 380,
-              lineHeight: 1.6,
-              mb: 4,
-            }}
-          >
-            {isDisconnected
-              ? "Reintentando conectar automáticamente con el sistema..."
-              : "Por favor espera un momento mientras conectamos con el sistema."}
-          </Typography>
+              {/* Message Text */}
+              <Typography
+                variant="body1"
+                sx={{
+                  fontWeight: 600,
+                  mb: 1,
+                  color: "text.primary",
+                }}
+              >
+                {isDisconnected
+                  ? "Reintentando conectar..."
+                  : "Estableciendo conexión..."}
+              </Typography>
 
-          {/* Manual Retry Button */}
-          <Button
-            variant="contained"
-            disabled={isChecking}
-            onClick={onRetry}
-            startIcon={
-              isChecking ? (
-                <CircularProgress size={18} color="inherit" />
-              ) : (
-                <RefreshIcon />
-              )
-            }
-            sx={{
-              fontWeight: 700,
-              px: 4,
-              py: 1.2,
-              borderRadius: 2,
-              textTransform: "none",
-              fontSize: "1rem",
-            }}
-          >
-            {isChecking ? "Reintentando..." : "Reintentar ahora"}
-          </Button>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  maxWidth: 380,
+                  lineHeight: 1.6,
+                  mb: 4,
+                }}
+              >
+                {isDisconnected
+                  ? "Reintentando conectar automáticamente con el sistema..."
+                  : "Por favor espera un momento mientras conectamos con el sistema."}
+              </Typography>
+
+              {/* Manual Retry Button */}
+              <Button
+                variant="contained"
+                disabled={isChecking}
+                onClick={onRetry}
+                startIcon={
+                  isChecking ? (
+                    <CircularProgress size={18} color="inherit" />
+                  ) : (
+                    <RefreshIcon />
+                  )
+                }
+                sx={{
+                  fontWeight: 700,
+                  px: 4,
+                  py: 1.2,
+                  borderRadius: 2,
+                  textTransform: "none",
+                  fontSize: "1rem",
+                }}
+              >
+                {isChecking ? "Reintentando..." : "Reintentar ahora"}
+              </Button>
+            </>
+          )}
           <Box>
             <ServerSetupButton disabled={false} />
           </Box>
