@@ -23,6 +23,7 @@ interface LoginFormProps {
   togglePasswordVisibility: (value: void) => void;
   lockoutTime: number;
   pinLockoutTime: number;
+  pinLoginAvailable: boolean;
 }
 
 const inputSx = {
@@ -40,6 +41,7 @@ export const LoginForm = ({
   togglePasswordVisibility,
   lockoutTime,
   pinLockoutTime,
+  pinLoginAvailable,
 }: LoginFormProps) => {
   const navigate = useNavigate();
 
@@ -153,34 +155,40 @@ export const LoginForm = ({
       </Button>
 
       {/* Botón PIN */}
-      <Button
-        variant="outlined"
-        fullWidth
-        startIcon={<TouchApp />}
-        sx={{
-          mt: 2,
-          height: 52,
-          borderRadius: 3,
-          fontWeight: 600,
-          fontSize: "1rem",
-          borderColor: "divider",
-          color: "text.primary",
-          "&:hover": {
-            borderColor: "primary.main",
-            bgcolor: "rgba(211, 47, 47, 0.04)",
-          },
-        }}
-        onClick={() => {
-          if (pinLockoutTime === 0) {
-            navigate("/login-pin");
-          }
-        }}
-        disabled={pinLockoutTime > 0}
-      >
-        {pinLockoutTime > 0
-          ? `PIN en pausa (${pinLockoutTime}s)`
-          : "Ingresar con PIN táctil"}
-      </Button>
+      {pinLoginAvailable ? (
+        <Button
+          variant="outlined"
+          fullWidth
+          startIcon={<TouchApp />}
+          sx={{
+            mt: 2,
+            height: 52,
+            borderRadius: 3,
+            fontWeight: 600,
+            fontSize: "1rem",
+            borderColor: "divider",
+            color: "text.primary",
+            "&:hover": {
+              borderColor: "primary.main",
+              bgcolor: "rgba(211, 47, 47, 0.04)",
+            },
+          }}
+          onClick={() => {
+            if (pinLockoutTime === 0) {
+              navigate("/login-pin");
+            }
+          }}
+          disabled={pinLockoutTime > 0}
+        >
+          {pinLockoutTime > 0
+            ? `PIN en pausa (${pinLockoutTime}s)`
+            : "Ingresar con PIN táctil"}
+        </Button>
+      ) : (
+        <Typography variant="body2" color="text.secondary" align="center" mt={2}>
+          Estás conectado a la nube: entra con tu usuario y contraseña.
+        </Typography>
+      )}
     </Box>
   );
 };
