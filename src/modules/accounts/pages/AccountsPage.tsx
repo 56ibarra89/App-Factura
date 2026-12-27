@@ -4,10 +4,13 @@ import AccountMenu from "../ui/AccountMenu";
 import { AccountManagementDialogs } from "../ui/admin/AccountManagementDialogs";
 import { AccountsSidebar } from "../ui/admin/AccountsSidebar";
 import { AccountsWorkspace } from "../ui/admin/AccountsWorkspace";
+import { SecurityReviewAlert } from "../ui/admin/SecurityReviewAlert";
 import { useAccountsWorkspace } from "../hooks/useAccountsWorkspace";
+import { useSecurityReview } from "../hooks/useSecurityReview";
 
 export default function AccountsPage() {
   const accounts = useAccountsWorkspace();
+  const securityNotices = useSecurityReview(accounts.users);
 
   return (
     <Box
@@ -26,6 +29,8 @@ export default function AccountsPage() {
         startContent={<BackButton to="/admin" />}
         actions={<AccountMenu />}
       />
+
+      <SecurityReviewAlert notices={securityNotices} />
 
       <Grid container spacing={2} sx={{ mt: 1, flex: 1 }}>
         <Grid

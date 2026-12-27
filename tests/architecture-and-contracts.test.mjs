@@ -2930,3 +2930,41 @@ test("explica la prueba de la nube, el envío completo y el modo solo local", as
   assert.match(panel, /onSwitch\("cloud"\)/);
   assert.doesNotMatch(panel, /setApiBaseUrl|executeGuidedServerSessionReset/);
 });
+
+test("Seguridad: la nube no ofrece entrar con PIN y Cuentas explica los riesgos", async () => {
+  const ts = await import("typescript");
+  const load = (file, fetchStub) => {
+    const exports = {};
+    const compiled = ts.transpileModule(fs.readFileSync(file, "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    new Function("require", "exports", "fetch", compiled)(
+      () => ({ normalizeApiBaseUrl: (url) => url }), exports, fetchStub,
+    );
+    return exports;
+  };
+  const probe = async (info) =>
+    (await load(path.join(sharedRoot, "api/serverIdentity.ts"), async () =>
+      Response.json({ operationalMode: "local", ...info }),
+    ).probeServerIdentity("http://127.0.0.1:3000")).pinLoginEnabled;
+  assert.equal(await probe({ pinLoginEnabled: false }), false);
+  assert.equal(await probe({ pinLoginEnabled: true }), true);
+  assert.equal(await probe({}), true, "un servidor anterior conserva el PIN");
+
+  const { describeSecurityReview } = load(
+    path.join(modulesRoot, "accounts/model/securityReviewDomain.ts"),
+  );
+  const safe = {
+    activeUsers: 3, activeAdmins: 1, usersWithoutPassword: [],
+    initialPinInUse: false, databaseSuperuser: false,
+  };
+  assert.deepEqual(describeSecurityReview(safe), []);
+  assert.deepEqual(describeSecurityReview({ ...safe, activeUsers: 1 }), []);
+  const notices = describeSecurityReview({
+    activeUsers: 3, activeAdmins: 3, usersWithoutPassword: ["ana", "luis"],
+    initialPinInUse: true, databaseSuperuser: true,
+  });
+  assert.equal(notices.length, 4);
+  assert.match(notices[1], /Las 3 cuentas activas son de administrador/);
+  assert.match(notices[2], /ana, luis/);
+});

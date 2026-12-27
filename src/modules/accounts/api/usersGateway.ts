@@ -1,5 +1,6 @@
 import { apiClient } from "../../../shared/api";
 import type { UserAccount } from "../model/account.types";
+import type { SecurityReview } from "../model/securityReviewDomain";
 
 export interface UserProfile extends UserAccount {
   themePreference?: "light" | "dark";
@@ -36,6 +37,7 @@ export interface UserAdministrationGateway {
   update(id: string, payload: UserMutationPayload): Promise<UserProfile>;
   delete(id: string): Promise<void>;
   unlock(id: string): Promise<void>;
+  getSecurityReview(): Promise<SecurityReview>;
 }
 
 export interface UserProfileGateway {
@@ -56,6 +58,7 @@ type UsersHttpAdapter = UserDirectoryGateway &
 export const usersGateway: UsersHttpAdapter = {
   list: () => apiClient("/users"),
   listDirectory: () => apiClient("/users/directory"),
+  getSecurityReview: () => apiClient("/users/security-review"),
   findByUsername: (username) =>
     apiClient(`/users/username/${encodeURIComponent(username)}`),
 

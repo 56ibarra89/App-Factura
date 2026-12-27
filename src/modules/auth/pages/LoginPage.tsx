@@ -1,4 +1,5 @@
 import { useLogin } from "../hooks/useLogin";
+import { usePinLoginAvailable } from "../hooks/usePinLoginAvailable";
 import { AuthLayout } from "../ui/AuthLayout";
 import { BrandingPanel } from "../ui/BrandingPanel";
 import { LoginForm } from "../ui/LoginForm";
@@ -18,6 +19,7 @@ const Login = () => {
     pinLockoutTime,
     loginLockoutTime,
   } = useLogin();
+  const pinLoginAvailable = usePinLoginAvailable();
 
   return (
     <AuthLayout error={error} onClearError={clearError}>
@@ -43,6 +45,7 @@ const Login = () => {
         togglePasswordVisibility={togglePasswordVisibility}
         lockoutTime={loginLockoutTime}
         pinLockoutTime={pinLockoutTime}
+        pinLoginAvailable={pinLoginAvailable}
       />
     </AuthLayout>
   );

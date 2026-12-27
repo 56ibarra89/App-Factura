@@ -33,6 +33,8 @@ export interface ServerIdentityInfo {
   diskFenceActive?: boolean;
   uncertainTableCount?: number;
   uncertainShiftCount?: number;
+  /** Ausente en servidores anteriores, que sí aceptan entrar con PIN. */
+  pinLoginEnabled?: boolean;
   timestamp: string;
 }
 
@@ -231,6 +233,7 @@ export async function probeServerIdentity(
         typeof body.uncertainShiftCount === "number"
           ? body.uncertainShiftCount
           : 0,
+      pinLoginEnabled: body.pinLoginEnabled !== false,
       timestamp:
         typeof body.timestamp === "string"
           ? body.timestamp
