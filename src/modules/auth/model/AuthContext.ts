@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type { UserRole } from "./user.types";
-import type { LogoutOptions, LogoutResult } from "./auth-service.types";
+import type { LoginOutcome, LogoutOptions, LogoutResult } from "./auth-service.types";
 import type { PermissionCode } from "./permission.types";
 
 export interface AuthContextValue {
@@ -20,7 +20,8 @@ export interface AuthContextValue {
     username: string,
     password: string,
     remember?: boolean,
-  ): Promise<boolean>;
+    passcode?: string,
+  ): Promise<LoginOutcome>;
   loginWithPin(pin: string): Promise<boolean>;
   logout(options?: LogoutOptions): Promise<LogoutResult>;
   logoutAllDevices(): Promise<LogoutResult>;

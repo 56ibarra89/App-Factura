@@ -2967,4 +2967,46 @@ test("Seguridad: la nube no ofrece entrar con PIN y Cuentas explica los riesgos"
   assert.equal(notices.length, 4);
   assert.match(notices[1], /Las 3 cuentas activas son de administrador/);
   assert.match(notices[2], /ana, luis/);
+  assert.deepEqual(describeSecurityReview({ ...safe, adminsWithoutSecondFactor: [] }), []);
+  assert.match(
+    describeSecurityReview({ ...safe, adminsWithoutSecondFactor: ["ana"] })[0],
+    /sin código del teléfono: ana/,
+  );
+});
+
+test("Seguridad: la entrada pide el código del teléfono y no lo confunde con una contraseña mala", async () => {
+  const ts = await import("typescript");
+  const requests = [];
+  let answer;
+  const exports = {};
+  new Function("require", "exports", ts.transpileModule(
+    fs.readFileSync(path.join(modulesRoot, "auth/api/authService.ts"), "utf8"),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+  ).outputText)(() => ({
+    ApiClientError: class extends Error {},
+    apiClient: async (url, options) => {
+      requests.push({ url, body: JSON.parse(options.body) });
+      return answer;
+    },
+  }), exports);
+  const { authService } = exports;
+
+  answer = { success: false };
+  assert.deepEqual(await authService.login("fran", "mala"), { success: false, secondFactorRequired: false });
+  answer = { success: false, secondFactorRequired: true };
+  assert.equal((await authService.login("fran", "buena")).secondFactorRequired, true);
+  answer = { success: true, username: "fran", role: "admin", access_token: "t" };
+  assert.equal((await authService.login("fran", "buena", "123456")).success, true);
+  assert.deepEqual(requests.map(({ body }) => body), [
+    { identifier: "fran", password: "mala" },
+    { identifier: "fran", password: "buena" },
+    { identifier: "fran", password: "buena", passcode: "123456" },
+  ]);
+
+  // Pedir el código no descuenta intentos ni deja la contraseña escrita al volver.
+  const operations = fs.readFileSync(path.join(modulesRoot, "auth/hooks/useAuthOperations.ts"), "utf8");
+  assert.ok(
+    operations.indexOf("result.secondFactorRequired") < operations.indexOf("loginLockout.registerFailedLogin(username)"),
+  );
+  assert.match(fs.readFileSync(path.join(modulesRoot, "auth/hooks/useLogin.ts"), "utf8"), /password: ""/);
 });

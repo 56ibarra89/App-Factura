@@ -6,7 +6,7 @@ import { logService } from "../../audit";
 import type { LoginLockoutState } from "./useLoginLockout";
 import type { PinLockoutState } from "./usePinLockout";
 import type { AuthSessionController } from "./useAuthSession";
-import type { LogoutOptions, LogoutResult } from "../model/auth-service.types";
+import type { LoginOutcome, LogoutOptions, LogoutResult } from "../model/auth-service.types";
 export type { LogoutOptions };
 import {
   PERMISSIONS,
@@ -119,12 +119,13 @@ export function useAuthOperations({
       username: string,
       password: string,
       remember = false,
-    ): Promise<boolean> => {
+      passcode?: string,
+    ): Promise<LoginOutcome> => {
       if (loginLockout.isLoginLocked) {
         setError(
           "Sistema bloqueado por múltiples intentos fallidos.",
         );
-        return false;
+        return "failed";
       }
 
       setLoading(true);
@@ -134,6 +135,7 @@ export function useAuthOperations({
         const result = await service.login(
           username,
           password,
+          passcode,
         );
 
         if (result.success && result.role) {
@@ -178,12 +180,19 @@ export function useAuthOperations({
             "LOGIN_PASSWORD",
             "Inicio de sesión con contraseña",
           );
-          return true;
+          return "success";
+        }
+
+        if (result.secondFactorRequired) {
+          if (passcode) {
+            setError("El código no es correcto o ya se usó. Escribe el que muestra ahora el teléfono.");
+          }
+          return "second-factor";
         }
 
         if (result.errorMessage) {
           setError(result.errorMessage);
-          return false;
+          return "failed";
         }
 
         const locked =
@@ -195,10 +204,10 @@ export function useAuthOperations({
                 5 - loginLockout.loginAttempts - 1
               }`,
         );
-        return false;
+        return "failed";
       } catch (err: unknown) {
         setError(getAuthenticationError(err));
-        return false;
+        return "failed";
       } finally {
         setLoading(false);
       }

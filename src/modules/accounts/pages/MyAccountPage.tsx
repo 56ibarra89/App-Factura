@@ -9,13 +9,16 @@ import { AccountSettingsForm } from "../ui/profile/AccountSettingsForm";
 import { AppearanceCard } from "../ui/profile/AppearanceCard";
 import { SecurityCard } from "../ui/profile/SecurityCard";
 import { CredentialDialog } from "../ui/profile/CredentialDialog";
+import { SecondFactorDialog } from "../ui/profile/SecondFactorDialog";
 
 export default function MyAccountPage() {
   const [section, setSection] = useState<AccountSection>("profile");
   const [credential, setCredential] = useState<CredentialKind>();
+  const [secondFactorOpen, setSecondFactorOpen] = useState(false);
   const {
     profile, draft, canEditEmail, saving, loadFailed, notice, retry, clearNotice, unsaved,
     changeField, saveProfile, changeTheme, saveCredential,
+    offersSecondFactor, setSecondFactorEnabled,
   } = useAccountSettings();
 
   const initials = (profile?.nombreCompleto || profile?.nombreUsuario || "")
@@ -57,7 +60,15 @@ export default function MyAccountPage() {
           {section === "security" && (
             <SecurityCard
               disabled={busy}
+              secondFactorEnabled={offersSecondFactor ? profile.secondFactorEnabled : undefined}
+              onSecondFactor={() => { clearNotice(); setSecondFactorOpen(true); }}
               onChange={(kind) => { clearNotice(); setCredential(kind); }}
+            />
+          )}
+          {secondFactorOpen && (
+            <SecondFactorDialog
+              enabled={profile.secondFactorEnabled === true} onChanged={setSecondFactorEnabled}
+              onClose={() => setSecondFactorOpen(false)}
             />
           )}
           {credential && (

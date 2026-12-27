@@ -2,6 +2,8 @@ export interface SecurityReview {
   activeUsers: number;
   activeAdmins: number;
   usersWithoutPassword: string[];
+  /** Ausente en servidores que no ofrecen el código del teléfono. */
+  adminsWithoutSecondFactor?: string[];
   initialPinInUse: boolean;
   databaseSuperuser: boolean;
 }
@@ -20,6 +22,11 @@ export function describeSecurityReview(review: SecurityReview): string[] {
   if (review.usersWithoutPassword.length > 0) {
     notices.push(
       `Sin contraseña no se puede entrar en la nube: ${review.usersWithoutPassword.join(", ")}.`,
+    );
+  }
+  if (review.adminsWithoutSecondFactor?.length) {
+    notices.push(
+      `Administradores sin código del teléfono: ${review.adminsWithoutSecondFactor.join(", ")}. Cada persona lo activa en «Mi cuenta».`,
     );
   }
   if (review.databaseSuperuser) {

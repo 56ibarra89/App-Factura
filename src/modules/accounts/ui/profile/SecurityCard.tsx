@@ -1,6 +1,7 @@
 import { Box, Button, Card, Stack, Typography } from "@mui/material";
 import LockOutlined from "@mui/icons-material/LockOutlined";
 import DragIndicator from "@mui/icons-material/DragIndicator";
+import PhonelinkLock from "@mui/icons-material/PhonelinkLock";
 import type { CredentialKind } from "../../model/account.types";
 
 const credentials = [
@@ -16,15 +17,30 @@ const credentials = [
 
 interface SecurityCardProps {
   disabled: boolean;
+  /** Ausente si la cuenta no puede usar el código del teléfono. */
+  secondFactorEnabled?: boolean;
   onChange: (kind: CredentialKind) => void;
+  onSecondFactor: () => void;
 }
 
-export function SecurityCard({ disabled, onChange }: SecurityCardProps) {
+export function SecurityCard({ disabled, secondFactorEnabled, onChange, onSecondFactor }: SecurityCardProps) {
+  const rows = [
+    ...credentials.map((item) => ({ ...item, onClick: () => onChange(item.kind) })),
+    ...(secondFactorEnabled === undefined ? [] : [{
+      kind: "second-factor" as const, icon: PhonelinkLock, title: "Código del teléfono",
+      action: secondFactorEnabled ? "Quitar código" : "Activar código",
+      description: secondFactorEnabled
+        ? "Activo. Se pide después de la contraseña al entrar en la nube."
+        : "Protege tu entrada en la nube aunque alguien descubra tu contraseña.",
+      onClick: onSecondFactor,
+    }]),
+  ];
+
   return (
     <Card sx={{ p: { xs: 2, sm: 3, lg: 4 } }}>
       <Typography component="h2" variant="h5" fontWeight={800} mb={2.5}>Seguridad</Typography>
       <Stack spacing={2.5}>
-        {credentials.map(({ kind, icon: Icon, title, action, description }) => (
+        {rows.map(({ kind, icon: Icon, title, action, description, onClick }) => (
           <Stack
             key={kind} direction={{ xs: "column", sm: "row" }}
             alignItems={{ sm: "center" }} spacing={2.5}
@@ -37,7 +53,7 @@ export function SecurityCard({ disabled, onChange }: SecurityCardProps) {
             </Box>
             <Button
               variant="outlined" color="inherit" disabled={disabled}
-              onClick={() => onChange(kind)}
+              onClick={onClick}
               sx={{ minWidth: 185, minHeight: 44 }}
             >
               {action}

@@ -15,6 +15,7 @@ function profileFields(user: UserProfile): AccountData {
     nombreCompleto: [user.firstName, user.lastName].filter(Boolean).join(" ").trim(),
     nombreUsuario: user.username,
     email: user.email || "",
+    secondFactorEnabled: user.secondFactorEnabled,
   };
 }
 
@@ -33,7 +34,8 @@ export function useAccountSettings(gateway: UserProfileGateway = usersGateway) {
   const loadedUsername = useRef<string | undefined>(undefined);
   const [saving, setSaving] = useState<"profile" | "theme" | "security" | null>(null);
   const [notice, setNotice] = useState<{ severity: "success" | "error" | "info"; message: string }>();
-  const canEditEmail = role === "admin";
+  const isAdmin = role === "admin";
+  const canEditEmail = isAdmin;
 
   useEffect(() => {
     if (!username || loadedUsername.current === username) return;
@@ -150,6 +152,11 @@ export function useAccountSettings(gateway: UserProfileGateway = usersGateway) {
 
   return {
     profile, draft, canEditEmail, saving, loadFailed, notice,
+    // Lo activan los administradores; quien dejó de serlo todavía puede quitarlo.
+    offersSecondFactor: profile?.secondFactorEnabled === true ||
+      (isAdmin && profile?.secondFactorEnabled === false),
+    setSecondFactorEnabled: (secondFactorEnabled: boolean) =>
+      setProfile((current) => current && { ...current, secondFactorEnabled }),
     unsaved: profile?.nombreCompleto !== draft?.nombreCompleto ||
       profile?.nombreUsuario !== draft?.nombreUsuario || profile?.email !== draft?.email,
     retry: () => setAttempt((n) => n + 1),
