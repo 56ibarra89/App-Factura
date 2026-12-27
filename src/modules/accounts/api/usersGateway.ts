@@ -45,6 +45,16 @@ export interface UserProfileGateway {
   updateOwn(payload: UserMutationPayload): Promise<UserProfile>;
 }
 
+export interface SecondFactorGateway {
+  prepareSecondFactor(currentPassword: string): Promise<{ secret: string; secretUri: string }>;
+  enableSecondFactor(payload: {
+    currentPassword: string;
+    secret: string;
+    passcode: string;
+  }): Promise<{ recoveryCodes: string[] }>;
+  disableSecondFactor(payload: { currentPassword: string; passcode?: string }): Promise<void>;
+}
+
 export interface UserScheduleGateway {
   addExtraDay(id: string, date: string, notes?: string): Promise<void>;
   removeExtraDay(id: string, date: string): Promise<void>;
@@ -53,7 +63,19 @@ export interface UserScheduleGateway {
 type UsersHttpAdapter = UserDirectoryGateway &
   UserAdministrationGateway &
   UserProfileGateway &
+  SecondFactorGateway &
   UserScheduleGateway;
+
+/** Escribir mal la contraseña no significa que la sesión haya terminado. */
+const isWrongPassword = (message: string) => message === "La contraseña actual es incorrecta.";
+
+function postSecondFactor<T>(action: "prepare" | "enable" | "disable", payload: object): Promise<T> {
+  return apiClient(`/users/me/second-factor/${action}`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+    isOperationRejection: isWrongPassword,
+  });
+}
 
 export const usersGateway: UsersHttpAdapter = {
   list: () => apiClient("/users"),
@@ -78,9 +100,12 @@ export const usersGateway: UsersHttpAdapter = {
     apiClient("/users/me", {
       method: "PATCH",
       body: JSON.stringify(payload),
-      isOperationRejection: (message) =>
-        !!payload.currentPassword && message === "La contraseña actual es incorrecta.",
+      isOperationRejection: (message) => !!payload.currentPassword && isWrongPassword(message),
     }),
+
+  prepareSecondFactor: (currentPassword) => postSecondFactor("prepare", { currentPassword }),
+  enableSecondFactor: (payload) => postSecondFactor("enable", payload),
+  disableSecondFactor: (payload) => postSecondFactor("disable", payload),
 
   async delete(id) {
     await apiClient(`/users/${id}`, { method: "DELETE" });

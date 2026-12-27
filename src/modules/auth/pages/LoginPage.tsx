@@ -3,6 +3,7 @@ import { usePinLoginAvailable } from "../hooks/usePinLoginAvailable";
 import { AuthLayout } from "../ui/AuthLayout";
 import { BrandingPanel } from "../ui/BrandingPanel";
 import { LoginForm } from "../ui/LoginForm";
+import { SecondFactorForm } from "../ui/SecondFactorForm";
 
 const Login = () => {
   const {
@@ -13,6 +14,8 @@ const Login = () => {
     loading,
     handleChange,
     handleLogin,
+    awaitingPasscode,
+    cancelPasscode,
     setRemember,
     togglePasswordVisibility,
     clearError,
@@ -34,19 +37,27 @@ const Login = () => {
         subtitle="Administra todas tus ventas, inventarios y clientes de manera rápida y segura."
         compactMobile
       />
-      <LoginForm
-        credentials={credentials}
-        showPassword={showPassword}
-        remember={remember}
-        loading={loading}
-        handleChange={handleChange}
-        handleLogin={handleLogin}
-        setRemember={setRemember}
-        togglePasswordVisibility={togglePasswordVisibility}
-        lockoutTime={loginLockoutTime}
-        pinLockoutTime={pinLockoutTime}
-        pinLoginAvailable={pinLoginAvailable}
-      />
+      {awaitingPasscode ? (
+        <SecondFactorForm
+          loading={loading}
+          onSubmit={(passcode) => void handleLogin(passcode)}
+          onBack={cancelPasscode}
+        />
+      ) : (
+        <LoginForm
+          credentials={credentials}
+          showPassword={showPassword}
+          remember={remember}
+          loading={loading}
+          handleChange={handleChange}
+          handleLogin={() => void handleLogin()}
+          setRemember={setRemember}
+          togglePasswordVisibility={togglePasswordVisibility}
+          lockoutTime={loginLockoutTime}
+          pinLockoutTime={pinLockoutTime}
+          pinLoginAvailable={pinLoginAvailable}
+        />
+      )}
     </AuthLayout>
   );
 };

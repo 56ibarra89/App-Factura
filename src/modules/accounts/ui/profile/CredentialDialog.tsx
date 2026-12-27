@@ -1,11 +1,10 @@
 import { useState } from "react";
 import {
   Alert, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle,
-  IconButton, InputAdornment, Stack, TextField,
+  Stack,
 } from "@mui/material";
-import Visibility from "@mui/icons-material/Visibility";
-import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import type { CredentialKind } from "../../model/account.types";
+import { SecretField } from "./SecretField";
 
 interface CredentialDialogProps {
   kind: CredentialKind;
@@ -13,34 +12,6 @@ interface CredentialDialogProps {
   unsaved: boolean;
   onClose: () => void;
   onSave: (kind: CredentialKind, current: string, value: string, confirm: string) => Promise<string | undefined>;
-}
-
-function SecretField({ name, label, hint, pin = false }: {
-  name: string; label: string; hint?: string; pin?: boolean;
-}) {
-  const [visible, setVisible] = useState(false);
-  return (
-    <TextField
-      name={name} label={label} required helperText={hint}
-      type={visible ? "text" : "password"}
-      autoComplete={name === "current" ? "current-password" : "new-password"}
-      slotProps={{
-        htmlInput: { maxLength: pin ? 6 : 128, inputMode: pin ? "numeric" : "text" },
-        input: {
-          endAdornment: (
-            <InputAdornment position="end">
-              <IconButton
-                edge="end" aria-label={(visible ? "Ocultar " : "Mostrar ") + label}
-                onClick={() => setVisible(!visible)}
-              >
-                {visible ? <VisibilityOff /> : <Visibility />}
-              </IconButton>
-            </InputAdornment>
-          ),
-        },
-      }}
-    />
-  );
 }
 
 export function CredentialDialog({ kind, saving, unsaved, onSave, onClose }: CredentialDialogProps) {

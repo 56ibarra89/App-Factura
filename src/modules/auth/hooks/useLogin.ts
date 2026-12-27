@@ -21,6 +21,7 @@ export const useLogin = () => {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
+  const [awaitingPasscode, setAwaitingPasscode] = useState(false);
 
   useEffect(() => {
     const savedUser = localStore.getItem("rememberedUser");
@@ -42,15 +43,23 @@ export const useLogin = () => {
     setShowPassword((prev) => !prev);
   };
 
-  const handleLogin = async () => {
+  const handleLogin = async (passcode?: string) => {
     if (!credentials.username || !credentials.password) {
       return;
     }
 
-    const success = await login(credentials.username, credentials.password, remember);
-    if (success) {
+    const outcome = await login(credentials.username, credentials.password, remember, passcode);
+    if (outcome === "success") {
       navigate("/home");
+    } else if (outcome === "second-factor") {
+      setAwaitingPasscode(true);
     }
+  };
+
+  const cancelPasscode = () => {
+    setAwaitingPasscode(false);
+    setCredentials((prev) => ({ ...prev, password: "" }));
+    clearError();
   };
 
   return {
@@ -61,6 +70,8 @@ export const useLogin = () => {
     loading,
     handleChange,
     handleLogin,
+    awaitingPasscode,
+    cancelPasscode,
     setRemember,
     togglePasswordVisibility,
     clearError,

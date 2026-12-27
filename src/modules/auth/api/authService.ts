@@ -13,6 +13,7 @@ import { secureTokenGateway } from "./secureTokenGateway";
 
 interface AuthResponse {
   success?: boolean;
+  secondFactorRequired?: boolean;
   username: string;
   role: UserRole;
   email?: string;
@@ -35,15 +36,15 @@ function getErrorMessage(error: unknown, fallback: string): string {
 }
 
 export const authService: IAuthService = {
-  login: async (identifier, password): Promise<AuthLoginResult> => {
+  login: async (identifier, password, passcode): Promise<AuthLoginResult> => {
     try {
       const result: AuthResponse | null = await apiClient("/auth/login", {
         method: "POST",
-        body: JSON.stringify({ identifier, password }),
+        body: JSON.stringify({ identifier, password, ...(passcode ? { passcode } : {}) }),
       });
       
       if (!result || result.success === false) {
-        return { success: false };
+        return { success: false, secondFactorRequired: result?.secondFactorRequired === true };
       }
       
       return { 

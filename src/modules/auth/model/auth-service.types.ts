@@ -3,6 +3,8 @@ import type { PermissionCode } from "./permission.types";
 
 export interface AuthLoginResult {
   success: boolean;
+  /** La contraseña es correcta, pero falta un código válido del teléfono. */
+  secondFactorRequired?: boolean;
   username?: string;
   role?: UserRole;
   email?: string;
@@ -16,6 +18,8 @@ export interface AuthLoginResult {
   accessRoleName?: string;
   permissions?: PermissionCode[];
 }
+
+export type LoginOutcome = "success" | "failed" | "second-factor";
 
 export interface LogoutResult {
   success: boolean;
@@ -53,7 +57,7 @@ export type AuthPinLoginResult =
   | AuthPinLoginFailure;
 
 export interface IAuthService {
-  login(username: string, password: string): Promise<AuthLoginResult>;
+  login(username: string, password: string, passcode?: string): Promise<AuthLoginResult>;
   loginWithPin(pin: string): Promise<AuthPinLoginResult>;
   requestPasswordReset(identifier: string): Promise<{ success: boolean; message?: string }>;
   resetPassword(token: string, newPassword: string): Promise<{ success: boolean; message?: string }>;

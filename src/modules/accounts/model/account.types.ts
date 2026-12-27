@@ -8,6 +8,7 @@ export interface UserAccount {
   lastName: string;
   pin?: string;
   hasPin?: boolean;
+  secondFactorEnabled?: boolean;
   password?: string;
   currentPassword?: string;
   role: UserRole;
@@ -24,6 +25,8 @@ export interface AccountData {
   nombreCompleto: string;
   nombreUsuario: string;
   email: string;
+  /** Ausente en servidores que no ofrecen el código del teléfono. */
+  secondFactorEnabled?: boolean;
 }
 
 export type AccountSection = "profile" | "appearance" | "security";
