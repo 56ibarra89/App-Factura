@@ -2972,6 +2972,8 @@ test("Seguridad: la nube no ofrece entrar con PIN y Cuentas explica los riesgos"
     describeSecurityReview({ ...safe, adminsWithoutSecondFactor: ["ana"] })[0],
     /sin código del teléfono: ana/,
   );
+  assert.deepEqual(describeSecurityReview({ ...safe, cloudKeyMismatch: false }), []);
+  assert.match(describeSecurityReview({ ...safe, cloudKeyMismatch: true })[0], /PIN_PEPPER/);
 });
 
 test("Seguridad: la entrada pide el código del teléfono y no lo confunde con una contraseña mala", async () => {

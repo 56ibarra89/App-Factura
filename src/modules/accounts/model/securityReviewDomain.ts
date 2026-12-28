@@ -4,6 +4,8 @@ export interface SecurityReview {
   usersWithoutPassword: string[];
   /** Ausente en servidores que no ofrecen el código del teléfono. */
   adminsWithoutSecondFactor?: string[];
+  /** Ausente en servidores anteriores. */
+  cloudKeyMismatch?: boolean;
   initialPinInUse: boolean;
   databaseSuperuser: boolean;
 }
@@ -22,6 +24,11 @@ export function describeSecurityReview(review: SecurityReview): string[] {
   if (review.usersWithoutPassword.length > 0) {
     notices.push(
       `Sin contraseña no se puede entrar en la nube: ${review.usersWithoutPassword.join(", ")}.`,
+    );
+  }
+  if (review.cloudKeyMismatch) {
+    notices.push(
+      "La nube no recibe los PIN ni pide el código del teléfono: su clave interna (PIN_PEPPER) es distinta. Pide a quien instala el sistema que la iguale.",
     );
   }
   if (review.adminsWithoutSecondFactor?.length) {
