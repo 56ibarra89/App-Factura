@@ -24,6 +24,7 @@ import { useSalesReport } from "../hooks/useSalesReport";
 import { createMoneyFormatter } from "../model/reportFigures";
 import { getDayComparisonOptions } from "../model/reportPeriod";
 import type { DayComparison, ReportPeriodType } from "../model/reportPeriod";
+import { CancellationsCard } from "../ui/CancellationsCard";
 import { PaymentMethodsCard } from "../ui/PaymentMethodsCard";
 import { SalesChannelsCard } from "../ui/SalesChannelsCard";
 import { SalesChart } from "../ui/SalesChart";
@@ -201,6 +202,9 @@ const SalesReportsPage = () => {
           </Grid>
           <Grid size={{ xs: 12, lg: 4 }} sx={printedThird}>
             <TopProductsList products={report.data.topProducts} money={money} />
+          </Grid>
+          <Grid size={12}>
+            <CancellationsCard metrics={report.cancellations} money={money} />
           </Grid>
         </Grid>
       ) : isLoading ? (
