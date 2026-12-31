@@ -3064,9 +3064,9 @@ test("Reporte de ventas: compara períodos equivalentes en hora de Nicaragua y o
     return exports;
   };
   const format = { ...load("shared/format/businessTime.ts"), ...load("shared/format/formatters.ts") };
-  const { resolveReportPeriod } = load("modules/reports/model/reportPeriod.ts", { "../../../shared/format": format });
-  const resolve = (type, now, customStart = "", customEnd = "") =>
-    resolveReportPeriod({ type, customStart, customEnd }, new Date(now));
+  const { getDayComparisonOptions, resolveReportPeriod } = load("modules/reports/model/reportPeriod.ts", { "../../../shared/format": format });
+  const resolve = (type, now, customStart = "", customEnd = "", dayComparison = "previousDay") =>
+    resolveReportPeriod({ type, customStart, customEnd, dayComparison }, new Date(now));
   const iso = (range) => range && [range.start.toISOString(), range.end.toISOString()];
 
   // 30 de diciembre, 8:00 p. m. en Nicaragua: en UTC ya es 31.
@@ -3079,6 +3079,29 @@ test("Reporte de ventas: compara períodos equivalentes en hora de Nicaragua y o
   const yesterday = resolve("yesterday", "2026-12-31T02:00:00.000Z").period;
   assert.deepEqual(iso(yesterday.range), iso(today.previous));
   assert.equal(yesterday.previousToDate, undefined);
+
+  // Mismo día de la semana anterior: miércoles contra miércoles, hasta la misma hora.
+  const night = "2026-12-31T02:00:00.000Z";
+  const wednesday = resolve("today", night, "", "", "sameWeekday").period;
+  assert.deepEqual(iso(wednesday.range), iso(today.range));
+  assert.deepEqual(iso(wednesday.previous), ["2026-12-23T06:00:00.000Z", "2026-12-24T05:59:59.999Z"]);
+  assert.deepEqual(iso(wednesday.previousToDate), ["2026-12-23T06:00:00.000Z", "2026-12-24T02:00:00.000Z"]);
+  assert.equal(wednesday.comparisonLabel, "el miércoles pasado a esta hora");
+  assert.equal(wednesday.previousLegend, "Miércoles pasado");
+  const tuesday = resolve("yesterday", night, "", "", "sameWeekday").period;
+  assert.deepEqual(iso(tuesday.previous), ["2026-12-22T06:00:00.000Z", "2026-12-23T05:59:59.999Z"]);
+  assert.equal(tuesday.comparisonLabel, "el martes anterior");
+  assert.equal(today.previousLegend, "Ayer");
+  assert.equal(yesterday.comparisonLabel, "el día anterior");
+  for (const type of ["week", "month"]) {
+    assert.deepEqual(resolve(type, night, "", "", "sameWeekday"), resolve(type, night));
+    assert.deepEqual(getDayComparisonOptions(type, new Date(night)), []);
+  }
+  assert.deepEqual(
+    resolve("custom", night, "2026-12-10", "2026-12-10", "sameWeekday"),
+    resolve("custom", night, "2026-12-10", "2026-12-10"),
+  );
+  assert.deepEqual(getDayComparisonOptions("today", new Date(night)).map(({ label }) => label), ["Miércoles pasado", "Ayer"]);
 
   const sunday = resolve("week", "2027-01-03T18:00:00.000Z").period;
   assert.deepEqual(iso(sunday.range), ["2026-12-28T06:00:00.000Z", "2027-01-04T05:59:59.999Z"]);
