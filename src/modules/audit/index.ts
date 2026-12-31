@@ -13,7 +13,7 @@ export { useAuditLog } from "./hooks/useAuditLog";
 export { default as AuditLogPage } from "./pages/AuditLogPage";
 export { FormattedLogDetails } from "./ui/FormattedLogDetails";
 export {
-  getActionMetadata,
+  getLogMetadata,
   type ActionMetadata,
   type ParsedLogDetails,
 } from "./utils/logFormatter";

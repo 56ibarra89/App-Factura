@@ -16,7 +16,7 @@ import {
 import { formatBusinessDateTime } from "../../../shared/format";
 import type { SystemLog, LogLevel } from "../model/audit.types";
 import { LOGIN_COLORS } from "../../../shared/theme";
-import { getActionMetadata } from "../utils/logFormatter";
+import { getLogMetadata } from "../utils/logFormatter";
 import { FormattedLogDetails } from "./FormattedLogDetails";
 
 interface AuditLogGridProps {
@@ -98,7 +98,7 @@ export default function AuditLogGrid({
         headerName: "Acción",
         width: 200,
         renderCell: (params: GridRenderCellParams<SystemLog, string>) => {
-          const meta = getActionMetadata(params.value ?? "");
+          const meta = getLogMetadata(params.row);
           return (
             <Chip
               label={meta.label}

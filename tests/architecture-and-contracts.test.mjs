@@ -3012,3 +3012,43 @@ test("Seguridad: la entrada pide el código del teléfono y no lo confunde con u
   );
   assert.match(fs.readFileSync(path.join(modulesRoot, "auth/hooks/useLogin.ts"), "utf8"), /password: ""/);
 });
+
+test("Auditoría: los cambios del catálogo se nombran en español y muestran antes y después", async () => {
+  const ts = await import("typescript");
+  const load = (file, requires = {}) => {
+    const exports = {};
+    new Function("require", "exports", ts.transpileModule(
+      fs.readFileSync(path.join(projectRoot, "src", file), "utf8"),
+      { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+    ).outputText)((name) => requires[name] ?? {}, exports);
+    return exports;
+  };
+  const { getLogMetadata, getLogChanges } = load("modules/audit/utils/logFormatter.ts");
+  const label = (httpMethod, route) => {
+    const meta = getLogMetadata({ action: "PRODUCTS_X", module: "products", httpMethod, route });
+    assert.equal(meta.category, "Catálogo");
+    return meta.label;
+  };
+  assert.equal(label("PATCH", "/products/p1"), "Producto Actualizado");
+  assert.equal(label("PUT", "/products/p1/photo"), "Foto de Producto Cambiada");
+  assert.equal(label("DELETE", "/products/p1/photo"), "Foto de Producto Quitada");
+  assert.equal(label("POST", "/products/categories"), "Categoría Creada");
+  assert.equal(label("DELETE", "/products/categories/c1/extras/e1"), "Extra Eliminado");
+  // Los eventos escritos por versiones anteriores conservan su nombre.
+  assert.equal(getLogMetadata({ action: "PRODUCT_UPDATE" }).category, "Catálogo");
+
+  const change = { field: "Precio mediana", before: "C$ 200.00", after: "C$ 250.00" };
+  assert.deepEqual(getLogChanges({ metadata: { changes: [change] } }), [change]);
+  for (const metadata of [undefined, null, {}, { changes: "x" }, { changes: [null] }]) {
+    assert.deepEqual(getLogChanges({ metadata }), []);
+  }
+
+  const { getDatePresetRange, getActiveDatePreset } = load("modules/audit/utils/datePresets.ts", {
+    "../../../shared/format": load("shared/format/businessTime.ts"),
+  });
+  const now = new Date("2026-12-31T03:00:00.000Z"); // Sigue siendo 30 en Nicaragua.
+  assert.deepEqual(getDatePresetRange("today", now), { startDate: "2026-12-30", endDate: "2026-12-30" });
+  assert.equal(getActiveDatePreset({ startDate: "", endDate: "" }, now), "all");
+  assert.equal(getActiveDatePreset({ startDate: "2026-12-29", endDate: "2026-12-29" }, now), "yesterday");
+  assert.equal(getActiveDatePreset({ startDate: "2026-12-02", endDate: "2026-12-05" }, now), undefined);
+});

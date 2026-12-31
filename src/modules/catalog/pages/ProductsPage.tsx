@@ -21,12 +21,11 @@ import { DeliveryPricesDialog } from "../../delivery";
 import PackagingSizesDialog from "../ui/admin/PackagingSizesDialog";
 import { PERMISSIONS, PermissionGuard, useAuth } from "../../auth";
 import TwoWheelerIcon from "@mui/icons-material/TwoWheeler";
-import { logService } from "../../audit";
 import { LOGIN_COLORS } from "../../../shared/theme";
 
 const ProductsPage = () => {
   const { categories, addProduct, updateProduct, deleteProduct } = useCatalog({ refreshOnOpen: true });
-  const { username, role, hasPermission } = useAuth();
+  const { role, hasPermission } = useAuth();
   const [photoProduct, setPhotoProduct] = useState<Product | null>(null);
   const canManagePhotos = role === "admin" && hasPermission(PERMISSIONS.PRODUCTS_MANAGE)
     && isLocalServerUrl(getApiBaseUrl());
@@ -103,7 +102,6 @@ const ProductsPage = () => {
   const handleConfirmDelete = async () => {
     try {
       await deleteProduct(deleteConfirm.category, deleteConfirm.name);
-      logService.log(username, role, "PRODUCT_DELETE", `Producto "${deleteConfirm.name}" eliminado de la categoría "${deleteConfirm.category}"`);
       setSnackbar({
         open: true,
         message: `"${deleteConfirm.name}" eliminado correctamente`,
@@ -125,7 +123,6 @@ const ProductsPage = () => {
     try {
       if (oldName) {
         await updateProduct(category, oldName, newProduct);
-        logService.log(username, role, "PRODUCT_UPDATE", `${newProduct.isCombo ? 'Combo' : 'Producto'} "${oldName}" actualizado en la categoría "${category}"`);
         setSnackbar({
           open: true,
           message: `${newProduct.isCombo ? 'Combo' : 'Producto'} "${newProduct.name}" actualizado exitosamente`,
@@ -133,7 +130,6 @@ const ProductsPage = () => {
         });
       } else {
         await addProduct(category, newProduct);
-        logService.log(username, role, "PRODUCT_CREATE", `${newProduct.isCombo ? 'Combo' : 'Producto'} "${newProduct.name}" creado en la categoría "${category}"`);
         setSnackbar({
           open: true,
           message: `${newProduct.isCombo ? 'Combo' : 'Producto'} "${newProduct.name}" creado exitosamente`,

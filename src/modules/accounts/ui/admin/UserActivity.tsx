@@ -15,7 +15,7 @@ import type { UserAccount } from "../../model/account.types";
 import {
   logService,
   type SystemLog,
-  getActionMetadata,
+  getLogMetadata,
   FormattedLogDetails,
 } from "../../../audit";
 import { formatBusinessDateTime } from "../../../../shared/format";
@@ -146,7 +146,7 @@ export function UserActivity({ user }: UserActivityProps) {
         >
           <Stepper orientation="vertical">
             {activities.map((step, index) => {
-              const meta = getActionMetadata(step.action);
+              const meta = getLogMetadata(step);
 
               return (
                 <Step key={step.id || index} active={true}>

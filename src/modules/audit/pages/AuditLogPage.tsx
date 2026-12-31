@@ -161,6 +161,7 @@ const AuditLogPage = () => {
           availableModules={audit.availableModules}
           totalFiltered={audit.filteredCount}
           totalLogs={audit.totalCount}
+          truncated={audit.truncated}
         />
 
         {/* Tabla DataGrid con acciones de detalle */}
