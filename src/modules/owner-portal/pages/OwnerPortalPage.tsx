@@ -1,4 +1,3 @@
-import { differenceInDays } from "date-fns";
 import {
   Alert,
   Box,
@@ -22,6 +21,7 @@ import {
   SalesChannelsCard,
   SalesChart,
   TopProductsList,
+  createMoneyFormatter,
 } from "../../reports";
 import { useOwnerPortal } from "../hooks/useOwnerPortal";
 import type {
@@ -41,8 +41,6 @@ const OwnerPortalPage = () => {
     setCustomStart,
     customEnd,
     setCustomEnd,
-    startDate,
-    endDate,
     dateError,
     activeTab,
     setActiveTab,
@@ -78,8 +76,7 @@ const OwnerPortalPage = () => {
   } = useOwnerPortal();
 
   const effectiveError = dateError ?? overviewError;
-  const groupByDay =
-    startDate && endDate ? differenceInDays(endDate, startDate) >= 1 : false;
+  const money = createMoneyFormatter(privacyMode);
 
   return (
     <Box
@@ -227,18 +224,20 @@ const OwnerPortalPage = () => {
             <Grid container spacing={3} alignItems="flex-start">
               <Grid size={{ xs: 12, lg: 8 }}>
                 <SalesChart
-                  data={overview.salesReport.salesByTime}
-                  groupByDay={groupByDay}
+                  current={overview.salesReport.salesByTime}
+                  money={money}
+                  masked={privacyMode}
                 />
               </Grid>
               <Grid size={{ xs: 12, lg: 4 }}>
                 <Stack spacing={3}>
                   <TopProductsList
                     products={overview.salesReport.topProducts}
+                    money={money}
                   />
                   <SalesChannelsCard
                     channels={overview.salesReport.channelsSummary}
-                    masked={privacyMode}
+                    money={money}
                   />
                 </Stack>
               </Grid>

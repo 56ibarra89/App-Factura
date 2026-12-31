@@ -1,124 +1,130 @@
-import React from "react";
-import { Box, Typography } from "@mui/material";
-import AssessmentIcon from "@mui/icons-material/Assessment";
+import { Box, Card, CardContent, Stack, Typography } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import {
-  BarChart,
   Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer
 } from "recharts";
-import { LOGIN_COLORS } from "../../../shared/theme";
+import { buildChartPoints, findPeak, isHourlyTimeline } from "../model/reportFigures";
+import type { MoneyFormatter, SalesChartPoint } from "../model/reportFigures";
 import type { SalesByTime } from "../model/salesReport.types";
 
 interface SalesChartProps {
-  data: SalesByTime[];
-  groupByDay?: boolean;
+  current: SalesByTime[];
+  previous?: SalesByTime[];
+  currentLegend?: string;
+  previousLegend?: string;
+  money: MoneyFormatter;
+  masked: boolean;
 }
 
-export const SalesChart: React.FC<SalesChartProps> = ({ data, groupByDay }) => {
-  const hasSalesData = data.some(
-    (dataPoint) => dataPoint.sales > 0 || dataPoint.ordersCount > 0,
-  );
+const LegendItem = ({ color, label }: { color: string; label: string }) => (
+  <Stack direction="row" spacing={0.75} alignItems="center">
+    <Box sx={{ width: 12, height: 12, borderRadius: 0.5, bgcolor: color }} />
+    <Typography variant="body2" color="text.secondary">{label}</Typography>
+  </Stack>
+);
+
+const ordersText = (count: number) => `${count} ${count === 1 ? "factura" : "facturas"}`;
+
+export function SalesChart({
+  current,
+  previous,
+  currentLegend = "Ventas",
+  previousLegend = "Período anterior",
+  money,
+  masked,
+}: SalesChartProps) {
+  const { palette } = useTheme();
+  const points = buildChartPoints(current, previous);
+  const hourly = isHourlyTimeline(current);
+  const peak = findPeak(points);
+  const hasPrevious = points.some((point) => (point.previousOrdersCount ?? 0) > 0);
+  const previousColor = palette.grey[500];
+  const title = hourly ? "Ventas por hora" : "Ventas por día";
+  const summary = peak
+    ? `${hourly ? "Hora" : "Día"} más fuerte: ${peak.label}, con ${money(peak.sales)}`
+    : hasPrevious
+      ? `${previousLegend}, como referencia`
+      : "";
 
   return (
-    <Box
-      sx={{
-        bgcolor: "background.paper",
-        borderRadius: 2,
-        p: 3,
-        boxShadow: "none",
-        border: "1px solid",
-        borderColor: "divider",
-        width: "100%",
-        minHeight: 420,
-        boxSizing: "border-box",
-        display: "flex",
-        flexDirection: "column"
-      }}
-    >
-      <Typography variant="h6" fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
-        <AssessmentIcon color="primary" /> Evolución de Ventas {groupByDay ? 'por Día' : 'por Hora'}
-      </Typography>
-      
-      <Box width="100%" height={{ xs: 300, sm: 330, md: 350 }}>
-        {hasSalesData ? (
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={data}
-              margin={{ top: 20, right: 30, left: 0, bottom: 5 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eee" />
-              <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fill: "#666" }} />
-              <YAxis 
-                width={80}
-                axisLine={false} 
-                tickLine={false} 
-                tick={{ fill: "#666" }} 
-                tickFormatter={(value) => `C$${value}`} 
-              />
-              <Tooltip
-                cursor={{ fill: LOGIN_COLORS.numpadHoverShadow }}
-                content={({ active, payload, label }) => {
-                  if (active && payload && payload.length > 0) {
-                    const dataPoint = payload[0].payload as SalesByTime;
-                    const ordersText = `${dataPoint.ordersCount} ${
-                      dataPoint.ordersCount === 1
-                        ? "orden atendida"
-                        : "órdenes atendidas"
-                    }`;
+    <Card sx={{ borderRadius: 2 }}>
+      <CardContent sx={{ p: 3 }}>
+        <Box display="flex" flexWrap="wrap" justifyContent="space-between" gap={1}>
+          <Typography variant="h6" fontWeight={700}>{title}</Typography>
+          {hasPrevious && (
+            <Stack direction="row" spacing={2}>
+              {peak && <LegendItem color="primary.main" label={currentLegend} />}
+              <LegendItem color={previousColor} label={previousLegend} />
+            </Stack>
+          )}
+        </Box>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2, minHeight: 20 }}>
+          {summary}
+        </Typography>
 
-                    return (
-                      <Box
-                        sx={{
-                          bgcolor: "background.paper",
-                          p: 1.5,
-                          borderRadius: 2,
-                          boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-                          border: "1px solid",
-                          borderColor: "divider",
-                        }}
-                      >
-                        <Typography
-                          variant="subtitle2"
-                          fontWeight={700}
-                          color="primary.main"
-                        >
-                          {String(label ?? dataPoint.time)}
-                        </Typography>
-                        <Typography
-                          variant="body2"
-                          fontWeight={700}
-                          sx={{ mt: 0.5 }}
-                        >
-                          C${dataPoint.sales.toFixed(2)}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {ordersText}
-                        </Typography>
-                      </Box>
-                    );
-                  }
-                  return null;
-                }}
-              />
-              <Bar 
-                dataKey="sales" 
-                fill={LOGIN_COLORS.primary} 
-                radius={[4, 4, 0, 0]} 
-                barSize={40}
-                animationDuration={1500}
-              />
-            </BarChart>
-          </ResponsiveContainer>
+        {points.length === 0 ? (
+          <Typography color="text.secondary" textAlign="center" sx={{ py: 6 }}>
+            La gráfica aparecerá con la primera venta.
+          </Typography>
         ) : (
-          <Box display="flex" justifyContent="center" alignItems="center" height="100%">
-            <Typography color="text.secondary">No hay datos suficientes para graficar</Typography>
+          <Box role="img" aria-label={`${title}. ${summary}`} width="100%" height={{ xs: 260, md: 320 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={2}>
+                <CartesianGrid vertical={false} stroke={palette.divider} />
+                <XAxis
+                  dataKey="label"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: palette.text.secondary }}
+                  minTickGap={12}
+                />
+                <YAxis
+                  width={masked ? 24 : 88}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: palette.text.secondary }}
+                  tickFormatter={(value: number) => (masked ? "" : `C$${value.toLocaleString("en-US")}`)}
+                />
+                <Tooltip
+                  cursor={{ fill: palette.action.hover }}
+                  content={({ active, payload }) => {
+                    const point = active ? (payload?.[0]?.payload as SalesChartPoint | undefined) : undefined;
+                    if (!point) return null;
+                    const showDates = point.previousLabel !== point.label;
+                    return (
+                      <Card sx={{ borderRadius: 2, p: 1.5 }}>
+                        {!showDates && <Typography variant="subtitle2" fontWeight={700}>{point.label}</Typography>}
+                        {peak && (
+                          <Typography variant="body2">
+                            {showDates ? point.label : currentLegend}: <b>{money(point.sales)}</b> · {ordersText(point.ordersCount)}
+                          </Typography>
+                        )}
+                        {hasPrevious && point.previousSales !== undefined && (
+                          <Typography variant="body2" color="text.secondary">
+                            {showDates ? point.previousLabel : previousLegend}: {money(point.previousSales)} · {ordersText(point.previousOrdersCount ?? 0)}
+                          </Typography>
+                        )}
+                      </Card>
+                    );
+                  }}
+                />
+                {peak && (
+                  <Bar dataKey="sales" fill={palette.primary.main} radius={[4, 4, 0, 0]} barSize={24} isAnimationActive={false} />
+                )}
+                {hasPrevious && (
+                  <Bar dataKey="previousSales" fill={previousColor} radius={[4, 4, 0, 0]} barSize={24} isAnimationActive={false} />
+                )}
+              </BarChart>
+            </ResponsiveContainer>
           </Box>
         )}
-      </Box>
-    </Box>
+      </CardContent>
+    </Card>
   );
-};
+}

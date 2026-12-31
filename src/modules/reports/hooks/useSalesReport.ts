@@ -1,69 +1,90 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { salesReportsGateway } from "../api/salesReportsGateway";
+import { resolveReportPeriod } from "../model/reportPeriod";
+import type { ReportPeriod, ReportPeriodType, ReportRange } from "../model/reportPeriod";
 import type { SalesReportData } from "../model/salesReport.types";
 
+export interface LoadedSalesReport {
+  period: ReportPeriod;
+  data: SalesReportData;
+  /** Período anterior completo. */
+  previous?: SalesReportData;
+  /** Lo comparable: el anterior hasta este momento, o completo si ya terminó. */
+  comparable?: SalesReportData;
+  updatedAt: Date;
+}
+
 export const useSalesReport = (
-  startDate: Date | null,
-  endDate: Date | null,
+  type: ReportPeriodType,
+  customStart: string,
+  customEnd: string,
 ) => {
-  const [data, setData] = useState<SalesReportData | null>(null);
+  const [report, setReport] = useState<LoadedSalesReport | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
 
-  const fetchReportData = useCallback(async () => {
+  const refetch = useCallback(async () => {
     activeRequest.current?.abort();
+    activeRequest.current = null;
+    setError(null);
 
-    if (
-      !startDate ||
-      !endDate ||
-      Number.isNaN(startDate.getTime()) ||
-      Number.isNaN(endDate.getTime()) ||
-      startDate > endDate
-    ) {
-      activeRequest.current = null;
-      setData(null);
+    const resolved = resolveReportPeriod({ type, customStart, customEnd });
+    if ("error" in resolved) {
+      setReport(null);
       setIsLoading(false);
-      setError(
-        startDate &&
-          endDate &&
-          !Number.isNaN(startDate.getTime()) &&
-          !Number.isNaN(endDate.getTime()) &&
-          startDate > endDate
-          ? "La fecha inicial no puede ser mayor a la fecha final."
-          : "Selecciona un rango de fechas válido.",
-      );
+      setError(resolved.error);
       return;
     }
 
+    const { period } = resolved;
     const controller = new AbortController();
     activeRequest.current = controller;
+    setIsLoading(true);
+    const load = ({ start, end }: ReportRange) =>
+      salesReportsGateway.getSalesReport(start, end, controller.signal);
+    // La comparación es un complemento: si falla, el reporte se muestra sin ella.
+    const loadOptional = async (range?: ReportRange) => {
+      if (!range) return undefined;
+      try {
+        return await load(range);
+      } catch (err) {
+        if (!controller.signal.aborted) console.error("Error cargando la comparación:", err);
+        return undefined;
+      }
+    };
+
     try {
-      setIsLoading(true);
-      setError(null);
-      setData(null);
-      const report = await salesReportsGateway.getSalesReport(startDate, endDate, controller.signal);
-      if (!controller.signal.aborted && activeRequest.current === controller) setData(report);
+      const [data, previous, previousToDate] = await Promise.all([
+        load(period.range),
+        loadOptional(period.previous),
+        loadOptional(period.previousToDate),
+      ]);
+      if (activeRequest.current !== controller) return;
+      setReport({
+        period,
+        data,
+        previous,
+        comparable: period.previousToDate ? previousToDate : previous,
+        updatedAt: new Date(),
+      });
     } catch (err) {
-      if (controller.signal.aborted || activeRequest.current !== controller) return;
+      if (activeRequest.current !== controller) return;
       console.error("Error cargando reporte:", err);
-      setError("No se pudo cargar el reporte para las fechas seleccionadas.");
+      setError("No se pudo cargar el reporte.");
     } finally {
-      if (!controller.signal.aborted && activeRequest.current === controller) setIsLoading(false);
+      if (activeRequest.current === controller) setIsLoading(false);
     }
-  }, [endDate, startDate]);
+  }, [type, customStart, customEnd]);
 
   useEffect(() => {
-    void fetchReportData();
-    return () => activeRequest.current?.abort();
-  }, [fetchReportData]);
+    setReport(null);
+    void refetch();
+    return () => {
+      activeRequest.current?.abort();
+      activeRequest.current = null;
+    };
+  }, [refetch]);
 
-  return { data, isLoading, error, refetch: fetchReportData };
+  return { report, isLoading, error, refetch };
 };
-
-export type {
-  ChannelSalesSummary,
-  SalesByTime,
-  SalesReportData,
-  TopProduct,
-} from "../model/salesReport.types";
