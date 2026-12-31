@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { buildChartPoints, findPeak, isHourlyTimeline } from "../model/reportFigures";
+import { buildChartPoints, findPeak, isHourlyTimeline, isMonthlyTimeline } from "../model/reportFigures";
 import type { MoneyFormatter, SalesChartPoint } from "../model/reportFigures";
 import type { SalesByTime } from "../model/salesReport.types";
 
@@ -45,9 +45,13 @@ export function SalesChart({
   const peak = findPeak(points);
   const hasPrevious = points.some((point) => (point.previousOrdersCount ?? 0) > 0);
   const previousColor = palette.grey[500];
-  const title = hourly ? "Ventas por hora" : "Ventas por día";
+  const [title, peakName] = hourly
+    ? ["Ventas por hora", "Hora más fuerte"]
+    : isMonthlyTimeline(current)
+      ? ["Ventas por mes", "Mes más fuerte"]
+      : ["Ventas por día", "Día más fuerte"];
   const summary = peak
-    ? `${hourly ? "Hora" : "Día"} más fuerte: ${peak.label}, con ${money(peak.sales)}`
+    ? `${peakName}: ${peak.label}, con ${money(peak.sales)}`
     : hasPrevious
       ? `${previousLegend}, como referencia`
       : "";

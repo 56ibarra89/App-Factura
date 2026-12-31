@@ -44,6 +44,24 @@ const HOUR_PATTERN = /^(\d{2}):00$/;
 export const isHourlyTimeline = (timeline: SalesByTime[]): boolean =>
   timeline.length > 0 && HOUR_PATTERN.test(timeline[0].time);
 
+/** Más de tres meses de barras diarias no se leen: se agrupan por mes. */
+export const isMonthlyTimeline = (timeline: SalesByTime[]): boolean => timeline.length > 92;
+
+/** Suma los días («05 dic 2026») de cada mes («dic 2026»). */
+function groupByMonth(timeline: SalesByTime[]): SalesByTime[] {
+  const months = new Map<string, SalesByTime>();
+  for (const { time, sales, ordersCount } of timeline) {
+    const month = time.replace(/^\d+ /, "");
+    const total = months.get(month);
+    months.set(month, {
+      time: month,
+      sales: (total?.sales ?? 0) + sales,
+      ordersCount: (total?.ordersCount ?? 0) + ordersCount,
+    });
+  }
+  return [...months.values()];
+}
+
 function timeLabel(time: string): string {
   const match = HOUR_PATTERN.exec(time);
   if (!match) return time;
@@ -53,6 +71,8 @@ function timeLabel(time: string): string {
 
 /** Une ambos períodos por posición; por hora, recorta las horas sin actividad. */
 export function buildChartPoints(current: SalesByTime[], previous: SalesByTime[] = []): SalesChartPoint[] {
+  // Los meses de dos períodos no coinciden barra a barra: se muestran sin comparación.
+  if (isMonthlyTimeline(current)) return buildChartPoints(groupByMonth(current));
   const points = current.map((point, index): SalesChartPoint => {
     const before = previous[index];
     return {

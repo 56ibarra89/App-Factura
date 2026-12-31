@@ -10,6 +10,7 @@ interface PrivateRouteProps {
   allowMotorizado?: boolean;
   allowedRoles?: UserRole[];
   requiredPermissions?: PermissionCode[];
+  matchAny?: boolean;
 }
 
 const PrivateRoute = ({
@@ -17,6 +18,7 @@ const PrivateRoute = ({
   allowMotorizado = false,
   allowedRoles,
   requiredPermissions,
+  matchAny = false,
 }: PrivateRouteProps) => {
   const { isLoggedIn, role, hasPermission } = useAuth();
   if (!isLoggedIn) return <Navigate to="/" replace />;
@@ -26,10 +28,12 @@ const PrivateRoute = ({
   if (allowedRoles && (!role || !allowedRoles.includes(role))) {
     return <Navigate to="/home" replace />;
   }
-  if (
-    requiredPermissions?.length &&
-    !hasPermission(...requiredPermissions)
-  ) {
+  const allowed =
+    !requiredPermissions?.length ||
+    (matchAny
+      ? requiredPermissions.some((permission) => hasPermission(permission))
+      : hasPermission(...requiredPermissions));
+  if (!allowed) {
     return <Navigate to="/home" replace />;
   }
   return element;

@@ -1,5 +1,5 @@
 import type { Order, OrderHistoryPage, OrderStatus } from "../../orders";
-import type { SalesReportData } from "../../reports";
+import type { SalesReportData } from "./salesReport.types";
 
 export type PosOperationalMode =
   | "local"
@@ -12,22 +12,6 @@ export type PosOperationalMode =
 
 export type OwnerFreshnessStatus = "UP_TO_DATE" | "DELAYED" | "UNKNOWN";
 export type PostgresCapacityAlertLevel = "OK" | "WARNING_70" | "CRITICAL_85";
-
-export type OwnerDatePreset =
-  | "today"
-  | "week"
-  | "month"
-  | "twelve_months"
-  | "custom";
-
-export type OwnerPortalTab = "summary" | "orders" | "invoices";
-
-export interface OwnerCurrencyTotal {
-  currency: string;
-  originalAmount: number | null;
-  baseAmountNio: number;
-  transactionCount: number;
-}
 
 export interface OwnerOrderStatusCounts {
   pending: number;
@@ -58,7 +42,6 @@ export interface OwnerFreshnessSummary {
 
 export interface OwnerOverviewData {
   salesReport: SalesReportData;
-  currencyTotals: OwnerCurrencyTotal[];
   orderStatusCounts: OwnerOrderStatusCounts;
   freshness: OwnerFreshnessSummary;
 }

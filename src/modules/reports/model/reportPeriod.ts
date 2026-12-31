@@ -7,7 +7,7 @@ import {
   shiftBusinessDateString,
 } from "../../../shared/format";
 
-export type ReportPeriodType = "today" | "yesterday" | "week" | "month" | "custom";
+export type ReportPeriodType = "today" | "yesterday" | "week" | "month" | "twelveMonths" | "custom";
 
 /** Con qué se compara un solo día: el mismo día de la semana anterior o el día previo. */
 export type DayComparison = "sameWeekday" | "previousDay";
@@ -42,6 +42,8 @@ export interface ReportPeriod {
 export type ReportPeriodResult = { period: ReportPeriod } | { error: string };
 
 const DAY_MS = 86_400_000;
+/** Límite del servidor para una consulta. */
+const MAX_RANGE_DAYS = 366;
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -131,6 +133,16 @@ export function resolveReportPeriod(
       previousLegend: "Mes pasado",
       emptyMessage: "Aún no hay ventas este mes.",
     };
+  } else if (type === "twelveMonths") {
+    // Doce meses de calendario, contando el actual.
+    const [year, month] = today.split("-").map(Number);
+    startYmd = new Date(Date.UTC(year, month - 12, 1)).toISOString().slice(0, 10);
+    texts = {
+      title: "Ventas de los últimos 12 meses",
+      currentLegend: "Últimos 12 meses",
+      previousLegend: "",
+      emptyMessage: "No hay ventas en los últimos 12 meses.",
+    };
   } else {
     startYmd = customStart.trim();
     endYmd = customEnd.trim();
@@ -150,6 +162,7 @@ export function resolveReportPeriod(
 
   const range = { start: parseBusinessDayStart(startYmd)!, end: parseBusinessDayEnd(endYmd)! };
   const days = Math.round((range.end.getTime() - range.start.getTime()) / DAY_MS);
+  if (days > MAX_RANGE_DAYS) return { error: "Elige como máximo 12 meses por consulta." };
   if (type === "custom") {
     comparison = days === 1 ? "el día anterior" : `los ${days} días anteriores`;
   }
@@ -160,7 +173,8 @@ export function resolveReportPeriod(
     texts.previousLegend = capitalize(day);
   }
   const base = { ...texts, range, dateLabel: describeDates(startYmd, endYmd), comparisonLabel: comparison };
-  if (startYmd > today) return { period: base };
+  // Un año no se compara: triplicaría la consulta más pesada del reporte.
+  if (startYmd > today || type === "twelveMonths") return { period: base };
 
   const shiftDays = isSingleDay && dayComparison === "sameWeekday" ? 7 : days;
   const previousStartYmd = type === "month"

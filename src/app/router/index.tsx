@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Box, CircularProgress } from "@mui/material";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import PrivateRoute from "./PrivateRoute";
 import AdminRoute from "./AdminRoute";
 import { CajaProvider } from "../../modules/cash-register";
@@ -61,11 +61,6 @@ const ConsultarFacturas = lazy(
 );
 const Reportes = lazy(
   () => import("../../modules/reports/pages/SalesReportsPage"),
-);
-const ConsultaDueno = lazy(() =>
-  import("../../modules/owner-portal").then((module) => ({
-    default: module.OwnerPortalPage,
-  })),
 );
 const Administracion = lazy(() => import("../pages/AdminDashboardPage"));
 const CerrarCajaPage = lazy(
@@ -379,19 +374,14 @@ const AppRoutes = () => (
             <PrivateRoute
               element={<Reportes />}
               allowedRoles={["admin"]}
-              requiredPermissions={[PERMISSIONS.REPORTS_READ]}
+              requiredPermissions={[PERMISSIONS.REPORTS_READ, PERMISSIONS.OWNER_READ]}
+              matchAny
             />
           }
         />
         <Route
           path="/consulta-dueno"
-          element={
-            <PrivateRoute
-              element={<ConsultaDueno />}
-              allowedRoles={["admin"]}
-              requiredPermissions={[PERMISSIONS.OWNER_READ]}
-            />
-          }
+          element={<Navigate to="/reporte" replace />}
         />
         <Route
           path="/perfil"

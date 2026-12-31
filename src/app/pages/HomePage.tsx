@@ -32,7 +32,9 @@ const HomePage = () => {
         );
       }
       const required = item.requiredPermissions ?? [item.permission];
-      return required.every((permission) => hasPermission(permission));
+      return item.matchAny
+        ? required.some((permission) => hasPermission(permission))
+        : required.every((permission) => hasPermission(permission));
     });
   }, [allMenuItems, hasPermission, role]);
 
