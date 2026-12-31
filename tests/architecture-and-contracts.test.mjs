@@ -1642,6 +1642,133 @@ test("RD-05: la respuesta tardía y la sesión anterior no cambian los precios e
   assert.deepEqual(errors, []);
 });
 
+async function loadCatalogModule(file, deps = {}) {
+  const ts = await import("typescript");
+  const exports = {};
+  const compiled = ts.transpileModule(
+    fs.readFileSync(path.join(modulesRoot, "catalog", file), "utf8"),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+  );
+  new Function("require", "exports", compiled.outputText)(() => deps, exports);
+  return exports;
+}
+
+test("Fotos del menú: se bajan una sola vez, se guardan en el equipo y solo se renueva la que cambió", async () => {
+  const { createProductPhotoCache } = await loadCatalogModule("api/productPhotoCache.ts", { productPhotoGateway: {} });
+  const saved = new Map();
+  const disk = {
+    read: async (key) => saved.get(key),
+    write: async (key, photo) => void saved.set(key, photo),
+    keepOnly: async (keys) => { for (const key of saved.keys()) if (!keys.includes(key)) saved.delete(key); },
+  };
+  const downloads = [];
+  const download = async (id) => { downloads.push(id); return "foto-" + id; };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+  const menu = [{ id: "a", photoVersion: "1" }, { id: "b", photoVersion: "1" }, { id: "sin-foto" }];
+
+  const cache = createProductPhotoCache(download, disk, async (photo) => "url:" + photo);
+  cache.preload(menu);
+  assert.equal(await cache.load("a", "a:1"), "url:foto-a");
+  await settle();
+  assert.deepEqual(downloads, ["a", "b"]);
+  assert.equal(cache.get("b:1"), "url:foto-b");
+
+  // Al abrir de nuevo el programa, las fotos salen del equipo.
+  const reopened = createProductPhotoCache(download, disk, async (photo) => "url:" + photo);
+  reopened.preload(menu);
+  await settle();
+  assert.equal(reopened.get("a:1"), "url:foto-a");
+  assert.equal(downloads.length, 2);
+
+  reopened.preload([{ id: "a", photoVersion: "2" }, menu[1]]);
+  await settle();
+  assert.deepEqual(downloads, ["a", "b", "a"]);
+  assert.equal(reopened.get("a:1"), undefined);
+  assert.deepEqual([...saved.keys()].sort(), ["a:2", "b:1"]);
+
+  // Si la nube no informa las versiones, no se pierde lo guardado.
+  reopened.preload([{ id: "a" }, { id: "b" }]);
+  await settle();
+  assert.equal(saved.size, 2);
+  assert.ok(reopened.get("b:1"));
+});
+
+test("Fotos del menú: sin almacén siguen funcionando, reintentan y dan prioridad a lo visible", async () => {
+  const { createProductPhotoCache } = await loadCatalogModule("api/productPhotoCache.ts", { productPhotoGateway: {} });
+  const unavailable = async () => { throw new Error("almacén no disponible"); };
+  const disk = { read: unavailable, write: unavailable, keepOnly: unavailable };
+  const order = [];
+  const pending = [];
+  const cache = createProductPhotoCache(
+    (id, signal) => new Promise((resolve, reject) => {
+      order.push(id);
+      pending.push({ resolve: () => resolve(id), reject });
+      signal.addEventListener("abort", () => reject(new Error("detenida")));
+    }),
+    disk,
+    async (photo) => "url:" + photo,
+  );
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+  cache.preload(Array.from({ length: 8 }, (_, index) => ({ id: "p" + index, photoVersion: "1" })));
+  await settle();
+  assert.deepEqual(order, ["p0", "p1", "p2", "p3"]);
+
+  const visible = cache.load("p7", "p7:1");
+  assert.equal(cache.load("p7", "p7:1"), visible);
+  pending[0].resolve();
+  pending[1].reject(new Error("sin red"));
+  await settle();
+  assert.deepEqual(order.slice(4), ["p7", "p4"]);
+  pending[4].resolve();
+  assert.equal(await visible, "url:p7");
+
+  const retried = cache.load("p1", "p1:1");
+  const stopped = assert.rejects(retried);
+  cache.stop();
+  await stopped;
+  await settle();
+  assert.equal(cache.get("p0:1"), "url:p0");
+  const total = order.length;
+  const again = cache.load("p1", "p1:1");
+  await settle();
+  assert.equal(order.length, total + 1);
+  pending.at(-1).resolve();
+  assert.equal(await again, "url:p1");
+});
+
+test("Menú al día: la revisión de fondo no mueve categorías ni interrumpe una carga del usuario", async () => {
+  const { mergeCatalogUpdate } = await loadCatalogModule("model/catalogCategoryDomain.ts");
+  const menu = (price, totalRevenue) => [{ id: "pizzas", label: "Pizzas", totalRevenue, items: [{ id: "a", price }] }];
+  const shown = menu(120, 900);
+  assert.equal(mergeCatalogUpdate(shown, menu(120, 0)), shown);
+  assert.deepEqual(mergeCatalogUpdate(shown, menu(150, 0)), menu(150, 900));
+  assert.deepEqual(mergeCatalogUpdate([], menu(150, 0)), menu(150, 0));
+
+  const { createCatalogLoader } = await loadCatalogModule("model/catalogLoader.ts");
+  const requests = [];
+  const applied = [];
+  const loader = createCatalogLoader(
+    (signal, background) => new Promise((resolve) => requests.push({ signal, background, resolve })),
+    () => true,
+    (categories, background) => applied.push([categories, background]),
+    assert.fail,
+  );
+  loader.activate();
+  const requested = loader.load();
+  await loader.load(true);
+  assert.equal(requests.length, 1);
+  requests[0].resolve("usuario");
+  await requested;
+  const review = loader.load(true);
+  const save = loader.load();
+  assert.equal(requests[1].background, true);
+  assert.equal(requests[1].signal.aborted, true);
+  requests[1].resolve("fondo");
+  requests[2].resolve("guardado");
+  await Promise.all([review, save]);
+  assert.deepEqual(applied, [["usuario", false], ["guardado", false]]);
+});
+
 test("Entrega 1: clasifica conflictos 409 de mesa ocupada frente a versión desactualizada", async () => {
   const ts = await import("typescript");
   const source = fs.readFileSync(

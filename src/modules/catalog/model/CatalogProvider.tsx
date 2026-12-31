@@ -3,7 +3,7 @@ import type { Category, ExtraIngredientDef, Product } from "./catalog.types";
 import { useAuth } from "../../auth";
 import { accessTokenStore } from "../../../shared/api";
 import { CatalogContext } from "./CatalogContext";
-import { hydrateCatalogCategories } from "./catalogCategoryDomain";
+import { hydrateCatalogCategories, mergeCatalogUpdate } from "./catalogCategoryDomain";
 import { createCatalogLoader } from "./catalogLoader";
 import {
   productGateway,
@@ -25,14 +25,18 @@ export const CatalogProvider = ({
   const sessionRevision = accessTokenStore.getSessionRevision();
   const loader = useMemo(
     () => createCatalogLoader(
-      (signal) => gateway.listCategories(signal),
+      (signal, background) => gateway.listCategories(signal, !background),
       () => canRead && accessTokenStore.getSessionRevision() === sessionRevision,
-      (data) => setCategories(hydrateCatalogCategories(data)),
+      (data, background) => {
+        const incoming = hydrateCatalogCategories(data);
+        setCategories((current) => background ? mergeCatalogUpdate(current, incoming) : incoming);
+      },
       (error) => console.error("Error al cargar categorías desde el backend:", error),
     ),
     [canRead, gateway, sessionRevision],
   );
-  const loadCategories = loader.load;
+  const loadCategories = useCallback(() => loader.load(), [loader]);
+  const checkForUpdates = useCallback(() => loader.load(true), [loader]);
 
   useEffect(() => {
     setCategories([]);
@@ -222,6 +226,7 @@ export const CatalogProvider = ({
       saveCategoryExtra,
       deleteCategoryExtra,
       refreshCategories: loadCategories,
+      checkForUpdates,
       setPhotoVersion,
     }),
     [
@@ -236,6 +241,7 @@ export const CatalogProvider = ({
       deleteCategoryExtra,
       setPhotoVersion,
       loadCategories,
+      checkForUpdates,
     ],
   );
 

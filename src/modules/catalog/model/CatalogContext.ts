@@ -28,6 +28,8 @@ export interface CatalogContextValue {
   saveCategoryExtra(categoryId: string, extra: ExtraIngredientDef): Promise<void>;
   deleteCategoryExtra(categoryId: string, extraId: string): Promise<void>;
   refreshCategories(): Promise<void>;
+  /** Revisa si el menú cambió en otro equipo; si sigue igual, no toca la pantalla. */
+  checkForUpdates(): Promise<void>;
 }
 
 export const CatalogContext = createContext<

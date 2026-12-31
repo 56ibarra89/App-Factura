@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { Box, Card, CardActionArea, Chip, IconButton, Popover, Typography, alpha } from "@mui/material";
+import { Box, Card, CardActionArea, Chip, IconButton, Popover, Skeleton, Typography, alpha } from "@mui/material";
 import Add from "@mui/icons-material/Add";
 import InfoOutlined from "@mui/icons-material/InfoOutlined";
 import type { Product } from "../model/catalog.types";
 import { useProductPhoto } from "../hooks/useProductPhoto";
+
+const photoArea = { width: "100%", height: "clamp(130px, 16vh, 186px)", flexGrow: 1 };
 
 interface ProductCardProps {
   product: Product;
@@ -13,10 +15,12 @@ interface ProductCardProps {
 
 export default function ProductCard({ product, quantity, onClick }: ProductCardProps) {
   const { name, description, isCombo, prices, comboPrice } = product;
-  const { imageUrl } = useProductPhoto(product);
+  const { imageUrl, loading } = useProductPhoto(product);
   const [failedImage, setFailedImage] = useState<string>();
   const [infoAnchor, setInfoAnchor] = useState<HTMLButtonElement | null>(null);
   const showPhoto = imageUrl && failedImage !== imageUrl;
+  // La tarjeta aparta el lugar de la foto para no cambiar de tamaño cuando llega.
+  const hasPhotoArea = loading || Boolean(showPhoto);
   const price = isCombo ? comboPrice : prices.length ? Math.min(...prices.map((p) => p.price)) : undefined;
   const from = !isCombo && prices.some((p) => p.price !== price);
   const label = price == null ? "Sin precio" : (from ? "Desde " : "") + "C$" + price.toFixed(2);
@@ -36,10 +40,11 @@ export default function ProductCard({ product, quantity, onClick }: ProductCardP
           "&.Mui-focusVisible": { outline: "3px solid", outlineColor: "primary.main", outlineOffset: -3 },
         }}
       >
+        {loading && <Skeleton variant="rectangular" sx={photoArea} />}
         {showPhoto && (
-          <Box component="img" src={imageUrl} alt="" loading="lazy"
+          <Box component="img" src={imageUrl} alt="" decoding="sync"
             onError={() => setFailedImage(imageUrl)}
-            sx={{ display: "block", objectFit: "cover", width: "100%", height: "clamp(130px, 16vh, 186px)", flexGrow: 1 }} />
+            sx={{ ...photoArea, display: "block", objectFit: "cover" }} />
         )}
         <Box sx={{ display: "flex", gap: 0.5, position: "absolute", top: 9, left: 10 }}>
           {quantity > 0 && (
@@ -53,12 +58,12 @@ export default function ProductCard({ product, quantity, onClick }: ProductCardP
         </Box>
         <Box sx={{
           display: "flex", flexDirection: "column", gap: 0.75, px: 1.75, pb: 1.5,
-          pt: showPhoto ? 1.5 : 5.5, flexGrow: showPhoto ? 0 : 1,
+          pt: hasPhotoArea ? 1.5 : 5.5, flexGrow: hasPhotoArea ? 0 : 1,
         }}>
           <Typography component="span" fontWeight={750} sx={{
             flex: 1, display: "flex", alignItems: "center", overflowWrap: "anywhere",
             lineHeight: 1.18, letterSpacing: "-0.3px",
-            fontSize: showPhoto ? 18 : { xs: 19, lg: 21, xl: 23 },
+            fontSize: hasPhotoArea ? 18 : { xs: 19, lg: 21, xl: 23 },
           }}>
             {name}
           </Typography>
