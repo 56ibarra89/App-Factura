@@ -1,130 +1,79 @@
-import React, { useMemo, useState } from "react";
-import {
-  Card,
-  CardContent,
-  Typography,
-  List,
-  ListItem,
-  ListItemText,
-  Divider,
-  Box,
-  Chip
-} from "@mui/material";
-import LocalPizzaIcon from "@mui/icons-material/LocalPizza";
+import { useMemo, useState } from "react";
+import { Box, Card, CardContent, Chip, LinearProgress, Stack, Typography } from "@mui/material";
+import type { MoneyFormatter } from "../model/reportFigures";
 import type { TopProduct } from "../model/salesReport.types";
 
 interface TopProductsListProps {
   products: TopProduct[];
+  money: MoneyFormatter;
 }
 
-export const TopProductsList: React.FC<TopProductsListProps> = ({ products }) => {
-  const [selectedCategory, setSelectedCategory] = useState("all");
-  const availableCategories = useMemo(() => {
-    const categories = new Set<string>();
-    products.forEach((product) => {
-      if (product.categoryName) categories.add(product.categoryName);
-    });
-    return Array.from(categories).sort((a, b) => a.localeCompare(b));
-  }, [products]);
-  const activeCategory =
-    selectedCategory === "all" ||
-    availableCategories.includes(selectedCategory)
-      ? selectedCategory
-      : "all";
-  const filteredProducts =
-    activeCategory === "all"
-      ? products
-      : products.filter(
-          (product) => product.categoryName === activeCategory,
-        );
+const ALL_CATEGORIES = "all";
+const VISIBLE_PRODUCTS = 5;
+
+export function TopProductsList({ products, money }: TopProductsListProps) {
+  const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORIES);
+  const categories = useMemo(
+    () =>
+      [...new Set(products.flatMap(({ categoryName }) => (categoryName ? [categoryName] : [])))]
+        .sort((a, b) => a.localeCompare(b, "es")),
+    [products],
+  );
+  const activeCategory = categories.includes(selectedCategory) ? selectedCategory : ALL_CATEGORIES;
+  const visible = products
+    .filter(({ categoryName }) => activeCategory === ALL_CATEGORIES || categoryName === activeCategory)
+    .slice(0, VISIBLE_PRODUCTS);
+  const highestQuantity = visible[0]?.quantity ?? 0;
 
   return (
-    <Card
-      sx={{
-        borderRadius: 2,
-        boxShadow: "none",
-        bgcolor: 'background.paper',
-        border: "1px solid",
-        borderColor: "divider",
-        height: '100%'
-      }}
-    >
-      <CardContent>
-        <Typography variant="h6" fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
-          <LocalPizzaIcon color="primary" /> Productos Más Vendidos
-        </Typography>
-        <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-          Ingreso neto después de descuentos; las unidades de regalo no generan ingreso.
-        </Typography>
-
-        {products.length > 0 && (
-          <Box display="flex" gap={1} flexWrap="wrap" sx={{ mb: 2 }}>
-            <Chip
-              label="Todos"
-              color="primary"
-              variant={activeCategory === "all" ? "filled" : "outlined"}
-              onClick={() => setSelectedCategory("all")}
-            />
-            {availableCategories.map((category) => (
-              <Chip
-                key={category}
-                label={category}
-                color="primary"
-                variant={
-                  activeCategory === category ? "filled" : "outlined"
-                }
-                onClick={() => setSelectedCategory(category)}
-              />
-            ))}
-          </Box>
-        )}
-        
-        {products.length === 0 ? (
-          <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ py: 4 }}>
-            Aún no hay ventas el día de hoy.
-          </Typography>
-        ) : filteredProducts.length === 0 ? (
-          <Typography
-            variant="body2"
-            color="text.secondary"
-            textAlign="center"
-            sx={{ py: 4 }}
-          >
-            No hay ventas registradas en esta categoría
-          </Typography>
+    <Card sx={{ borderRadius: 2, height: "100%" }}>
+      <CardContent sx={{ p: 3 }}>
+        <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Productos más vendidos</Typography>
+        {visible.length === 0 ? (
+          <Typography variant="body2" color="text.secondary">Aparecerán con la primera venta.</Typography>
         ) : (
-          <List disablePadding>
-            {filteredProducts.slice(0, 5).map((product, index) => (
-              <React.Fragment
-                key={`${product.categoryId ?? "other"}-${product.name}`}
-              >
-                <ListItem sx={{ px: 0, py: 1.5 }}>
-                  <Box sx={{ 
-                    minWidth: 28, 
-                    fontWeight: 'bold', 
-                    color: index < 3 ? 'primary.main' : 'text.secondary'
-                  }}>
-                    #{index + 1}
-                  </Box>
-                  <ListItemText
-                    primary={product.name}
-                    primaryTypographyProps={{ fontWeight: 600 }}
+          <>
+            {categories.length > 1 && (
+              <Box display="flex" gap={1} flexWrap="wrap" sx={{ mb: 2, "@media print": { display: "none" } }}>
+                {[ALL_CATEGORIES, ...categories].map((category) => (
+                  <Chip
+                    key={category}
+                    label={category === ALL_CATEGORIES ? "Todos" : category}
+                    color={activeCategory === category ? "primary" : "default"}
+                    variant={activeCategory === category ? "filled" : "outlined"}
+                    aria-pressed={activeCategory === category}
+                    onClick={() => setSelectedCategory(category)}
                   />
-                  <Box display="flex" flexDirection="column" alignItems="flex-end" gap={0.5}>
-                    <Chip size="small" label={`${product.quantity} uds`} color="primary" variant={index < 3 ? "filled" : "outlined"} />
-                    <Typography variant="caption" fontWeight={600} color="text.secondary" sx={{ fontVariantNumeric: "tabular-nums" }}>
-                      C${product.totalRevenue.toFixed(2)}
+                ))}
+              </Box>
+            )}
+            <Stack spacing={2}>
+              {visible.map((product) => (
+                <Box key={`${product.categoryId ?? "other"}-${product.name}`}>
+                  <Box display="flex" justifyContent="space-between" gap={2}>
+                    <Typography variant="body1" fontWeight={600}>{product.name}</Typography>
+                    <Typography variant="body1" fontWeight={600} sx={{ whiteSpace: "nowrap" }}>
+                      {product.quantity} {product.quantity === 1 ? "unidad" : "unidades"}
                     </Typography>
                   </Box>
-                </ListItem>
-                {index < Math.min(filteredProducts.length - 1, 4) && (
-                  <Divider />
-                )}
-              </React.Fragment>
-            ))}
-          </List>
+                  <Typography variant="body2" color="text.secondary" sx={{ fontVariantNumeric: "tabular-nums" }}>
+                    {money(product.totalRevenue)}
+                  </Typography>
+                  <LinearProgress
+                    aria-label={product.name}
+                    variant="determinate"
+                    value={highestQuantity > 0 ? (product.quantity / highestQuantity) * 100 : 0}
+                    sx={{ mt: 0.75, height: 6, borderRadius: 3, bgcolor: "action.hover" }}
+                  />
+                </Box>
+              ))}
+            </Stack>
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 2 }}>
+              Montos después de descuentos. Las unidades de regalo no suman dinero.
+            </Typography>
+          </>
         )}
       </CardContent>
     </Card>
   );
-};
+}

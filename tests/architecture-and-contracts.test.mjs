@@ -3052,3 +3052,74 @@ test("Auditoría: los cambios del catálogo se nombran en español y muestran an
   assert.equal(getActiveDatePreset({ startDate: "2026-12-29", endDate: "2026-12-29" }, now), "yesterday");
   assert.equal(getActiveDatePreset({ startDate: "2026-12-02", endDate: "2026-12-05" }, now), undefined);
 });
+
+test("Reporte de ventas: compara períodos equivalentes en hora de Nicaragua y oculta todos los montos", async () => {
+  const ts = await import("typescript");
+  const load = (file, requires = {}) => {
+    const exports = {};
+    new Function("require", "exports", ts.transpileModule(
+      fs.readFileSync(path.join(projectRoot, "src", file), "utf8"),
+      { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+    ).outputText)((name) => requires[name] ?? {}, exports);
+    return exports;
+  };
+  const format = { ...load("shared/format/businessTime.ts"), ...load("shared/format/formatters.ts") };
+  const { resolveReportPeriod } = load("modules/reports/model/reportPeriod.ts", { "../../../shared/format": format });
+  const resolve = (type, now, customStart = "", customEnd = "") =>
+    resolveReportPeriod({ type, customStart, customEnd }, new Date(now));
+  const iso = (range) => range && [range.start.toISOString(), range.end.toISOString()];
+
+  // 30 de diciembre, 8:00 p. m. en Nicaragua: en UTC ya es 31.
+  const today = resolve("today", "2026-12-31T02:00:00.000Z").period;
+  assert.deepEqual(iso(today.range), ["2026-12-30T06:00:00.000Z", "2026-12-31T05:59:59.999Z"]);
+  assert.deepEqual(iso(today.previous), ["2026-12-29T06:00:00.000Z", "2026-12-30T05:59:59.999Z"]);
+  assert.deepEqual(iso(today.previousToDate), ["2026-12-29T06:00:00.000Z", "2026-12-30T02:00:00.000Z"]);
+  assert.equal(today.comparisonLabel, "ayer a esta hora");
+
+  const yesterday = resolve("yesterday", "2026-12-31T02:00:00.000Z").period;
+  assert.deepEqual(iso(yesterday.range), iso(today.previous));
+  assert.equal(yesterday.previousToDate, undefined);
+
+  const sunday = resolve("week", "2027-01-03T18:00:00.000Z").period;
+  assert.deepEqual(iso(sunday.range), ["2026-12-28T06:00:00.000Z", "2027-01-04T05:59:59.999Z"]);
+  assert.deepEqual(iso(sunday.previousToDate), ["2026-12-21T06:00:00.000Z", "2026-12-27T18:00:00.000Z"]);
+
+  // El 31 de marzo se compara con todo febrero, no con marzo.
+  const march = resolve("month", "2027-03-31T18:00:00.000Z").period;
+  assert.deepEqual(iso(march.previous), ["2027-02-01T06:00:00.000Z", "2027-03-01T05:59:59.999Z"]);
+  assert.deepEqual(iso(march.previousToDate), ["2027-02-01T06:00:00.000Z", "2027-02-28T18:00:00.000Z"]);
+  const january = resolve("month", "2027-01-10T18:00:00.000Z").period;
+  assert.equal(january.previous.start.toISOString(), "2026-12-01T06:00:00.000Z");
+
+  const custom = resolve("custom", "2026-12-31T02:00:00.000Z", "2026-12-10", "2026-12-12").period;
+  assert.deepEqual(iso(custom.previous), ["2026-12-07T06:00:00.000Z", "2026-12-10T05:59:59.999Z"]);
+  assert.equal(custom.comparisonLabel, "los 3 días anteriores");
+  assert.equal(resolve("custom", "2026-12-31T02:00:00.000Z", "2027-01-05", "2027-01-06").period.previous, undefined);
+  assert.match(resolve("custom", "2026-12-31T02:00:00.000Z", "2026-12-12", "2026-12-10").error, /no puede ser mayor/);
+  assert.match(resolve("custom", "2026-12-31T02:00:00.000Z", "", "2026-12-10").error, /ambas fechas/);
+
+  const figures = load("modules/reports/model/reportFigures.ts", { "../../../shared/format": format });
+  assert.deepEqual(figures.describeTrend(112, 100, "ayer"), { direction: "up", text: "12% más que ayer" });
+  assert.deepEqual(figures.describeTrend(95.5, 100, "ayer"), { direction: "down", text: "4.5% menos que ayer" });
+  assert.equal(figures.describeTrend(50, 0, "ayer").direction, "same");
+
+  const hours = (sales) => Array.from({ length: 24 }, (_, hour) => ({
+    time: `${String(hour).padStart(2, "0")}:00`,
+    sales: sales[hour] ?? 0,
+    ordersCount: sales[hour] ? 1 : 0,
+  }));
+  const points = figures.buildChartPoints(hours({ 12: 100, 19: 300 }), hours({ 11: 50, 20: 80 }));
+  assert.deepEqual([points[0].label, points.at(-1).label, points.length], ["11 am", "8 pm", 10]);
+  assert.equal(figures.findPeak(points).label, "7 pm");
+  assert.deepEqual(figures.buildChartPoints(hours({}), hours({})), []);
+  assert.equal(figures.findPeak(figures.buildChartPoints(hours({}), hours({ 11: 50 }))), undefined);
+
+  const hidden = figures.createMoneyFormatter(true);
+  assert.doesNotMatch(hidden(18450) + hidden(10, "USD"), /\d/);
+  assert.match(figures.createMoneyFormatter(false)(18450), /18,450\.00/);
+  assert.equal(figures.createMoneyFormatter(false)(17.611, "USD"), "US$17.61");
+  // Ningún componente del reporte escribe montos por su cuenta.
+  for (const file of fs.readdirSync(path.join(modulesRoot, "reports/ui")).filter((name) => name !== "StatCard.tsx")) {
+    assert.doesNotMatch(fs.readFileSync(path.join(modulesRoot, "reports/ui", file), "utf8"), /toFixed\(2\)|formatCurrency/, file);
+  }
+});
