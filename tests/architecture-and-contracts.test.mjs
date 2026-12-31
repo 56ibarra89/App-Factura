@@ -3146,3 +3146,71 @@ test("Reporte de ventas: compara períodos equivalentes en hora de Nicaragua y o
     assert.doesNotMatch(fs.readFileSync(path.join(modulesRoot, "reports/ui", file), "utf8"), /toFixed\(2\)|formatCurrency/, file);
   }
 });
+
+test("Reporte de ventas: las anulaciones llegan por motivo y su falla no oculta las ventas", async () => {
+  const ts = await import("typescript");
+  const load = (file, requires = {}) => {
+    const exports = {};
+    new Function("require", "exports", ts.transpileModule(
+      fs.readFileSync(path.join(modulesRoot, file), "utf8"),
+      { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+    ).outputText)((name) => requires[name] ?? {}, exports);
+    return exports;
+  };
+  const { shareByReason } = load("reports/model/cancellations.ts");
+  const shares = shareByReason({
+    totalAffectedAmount: 800,
+    byReason: [
+      { reasonId: "cliente", label: "El cliente canceló", count: 2, amount: 600 },
+      { reasonId: "legacy", label: "Anulación anterior", count: 1, amount: 200 },
+    ],
+  });
+  assert.deepEqual(shares.map(({ label, count, amount, percentage }) => [label, count, amount, percentage]), [
+    ["El cliente canceló", 2, 600, 75],
+    ["Sin motivo registrado", 1, 200, 25],
+  ]);
+  assert.equal(shareByReason({ totalAffectedAmount: 0, byReason: [{ reasonId: "x", label: "X", count: 1, amount: 0 }] })[0].percentage, 0);
+
+  const requests = [];
+  const { voidWastePolicyGateway } = load("settings/api/voidWastePolicyGateway.ts", {
+    "../../../shared/api": { apiClient: async (...args) => requests.push(args), runtimeConfigGateway: {} },
+  });
+  const { signal } = new AbortController();
+  await voidWastePolicyGateway.loadMetrics(new Date("2026-12-30T06:00:00.000Z"), new Date("2026-12-31T05:59:59.999Z"), signal);
+  assert.match(requests[0][0], /^\/orders\/cancellations\/metrics\?startDate=2026-12-30T06%3A00%3A00\.000Z&endDate=/);
+  assert.equal(requests[0][1].signal, signal);
+
+  // Ejecuta el hook real con React simulado: sin anulaciones, las ventas se muestran igual.
+  let state = [];
+  let effect;
+  let cursor = 0;
+  const range = { start: new Date(0), end: new Date(1) };
+  const sales = { totalSales: 100 };
+  const { useSalesReport } = load("reports/hooks/useSalesReport.ts", {
+    react: {
+      useState: (initial) => {
+        const index = cursor++;
+        if (!(index in state)) state[index] = initial;
+        return [state[index], (value) => { state[index] = value; }];
+      },
+      useRef: (current) => ({ current }),
+      useCallback: (fn) => fn,
+      useEffect: (fn) => { effect = fn; },
+    },
+    "../../settings": { voidWastePolicyGateway: { loadMetrics: async () => { throw new Error("sin permiso"); } } },
+    "../api/salesReportsGateway": { salesReportsGateway: { getSalesReport: async () => sales } },
+    "../model/reportPeriod": { resolveReportPeriod: () => ({ period: { range } }) },
+  });
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    useSalesReport("today", "", "", "sameWeekday");
+    effect();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  } finally {
+    console.error = originalError;
+  }
+  assert.equal(state[0].data, sales);
+  assert.equal(state[0].cancellations, undefined);
+  assert.equal(state[2], null);
+});
