@@ -67,10 +67,10 @@ const CheckoutPage = () => {
   const { markAsSentToKitchenByTable, refreshOrders } = useOrderCommands();
   const storeTableOrder = tableId ? getOrderByTable(tableId) : null;
 
-  const [hydratedOrderId, setHydratedOrderId] = useState<string | null>(
-    () => storeTableOrder?.id ?? null,
-  );
-  const hydratedOrderIdRef = useRef<string | null>(hydratedOrderId);
+  // Empieza vacío aunque la cuenta ya esté en memoria: solo cuenta como cargada
+  // cuando sus productos están en el carrito; si no, al guardar se perderían.
+  const [hydratedOrderId, setHydratedOrderId] = useState<string | null>(null);
+  const hydratedOrderIdRef = useRef<string | null>(null);
 
   const activeOrder = useMemo(() => {
     if (!tableId || !storeTableOrder) return null;

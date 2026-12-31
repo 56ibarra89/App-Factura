@@ -3362,3 +3362,10 @@ test("Reporte de ventas: las anulaciones llegan por motivo y su falla no oculta 
     console.error = originalError;
   }
 });
+
+test("mesas: una cuenta abierta no se da por cargada antes de llenar el carrito", () => {
+  const page = fs.readFileSync(path.join(modulesRoot, "checkout", "pages", "CheckoutPage.tsx"), "utf8");
+  assert.match(page, /setHydratedOrderId\] = useState<string \| null>\(null\)/);
+  assert.match(page, /hydratedOrderIdRef = useRef<string \| null>\(null\)/);
+  assert.match(page, /setHydratedOrderId\(storeTableOrder\.id\);\s+handleSyncOrderSnapshot\(storeTableOrder\);\s+handleSetCart\(storeTableOrder\.items\);/);
+});
