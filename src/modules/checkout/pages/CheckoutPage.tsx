@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import BillingDialogs from "../ui/BillingDialogs";
 import Cart from "../ui/Cart";
 import { canClearDraft, productQuantities } from "../model/cartProducts";
-import { CategoryTabs, ProductGrid, useCatalog } from "../../catalog";
+import { CategoryTabs, ProductGrid, useSalesMenu } from "../../catalog";
 import { PERMISSIONS, useAuth } from "../../auth";
 import {
   orderSelectors,
@@ -37,14 +37,14 @@ interface BillingLocationState {
 }
 
 const CheckoutPage = () => {
-  const { categories } = useCatalog({ refreshOnOpen: true });
+  const { categories } = useSalesMenu();
   const { username, role, hasPermission } = useAuth();
   const canOpenExistingOrder = hasPermission(PERMISSIONS.ORDERS_READ);
   const navigate = useNavigate();
   const location = useLocation();
   const state = location.state as BillingLocationState | null;
 
-  const [selectedTab, setSelectedTab] = useState(0);
+  const [selectedCategory, setSelectedCategory] = useState<string>();
   const [previewOpen, setPreviewOpen] = useState(false);
   const [certificateOpen, setCertificateOpen] = useState(false);
   const [tableConflict, setTableConflict] =
@@ -261,7 +261,8 @@ const CheckoutPage = () => {
       ),
     [categories],
   );
-  const visibleTab = selectedTab < categoriesByRevenue.length ? selectedTab : 0;
+  // Se recuerda la categoría y no su posición: el orden puede cambiar cuando se actualiza el menú.
+  const visibleTab = Math.max(0, categoriesByRevenue.findIndex(({ id }) => id === selectedCategory));
   const category = categoriesByRevenue[visibleTab];
   const quantities = useMemo(() => productQuantities(category?.items ?? [], cart), [category, cart]);
   const canClear = !storeTableOrder && !hydratedOrderId && !tableConflict && !isCheckoutMode && canClearDraft(cart);
@@ -278,7 +279,7 @@ const CheckoutPage = () => {
       <CategoryTabs
         categories={categoriesByRevenue}
         selectedTab={categoriesByRevenue.length ? visibleTab : false}
-        onTabChange={(_, newValue) => setSelectedTab(newValue)}
+        onTabChange={(_, newValue) => setSelectedCategory(categoriesByRevenue[newValue]?.id)}
       />
 
       <Box sx={{

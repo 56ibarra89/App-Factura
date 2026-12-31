@@ -1,5 +1,18 @@
 import type { Category } from "./catalog.types";
 
+/**
+ * Incorpora una revisión de fondo, que llega sin ventas. Conserva las ventas ya mostradas para
+ * que las categorías no cambien de lugar, y el mismo menú si nada cambió.
+ */
+export function mergeCatalogUpdate(current: Category[], incoming: Category[]): Category[] {
+  const revenue = new Map(current.map((category) => [category.id, category.totalRevenue]));
+  const updated = incoming.map((category) => ({
+    ...category,
+    totalRevenue: revenue.get(category.id) ?? category.totalRevenue,
+  }));
+  return JSON.stringify(updated) === JSON.stringify(current) ? current : updated;
+}
+
 export function hydrateCatalogCategories(categories: Category[]): Category[] {
   return categories.map((category) => {
     const extras = category.extras ?? [];

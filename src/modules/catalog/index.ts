@@ -1,5 +1,6 @@
 export { CatalogProvider } from "./model/CatalogProvider";
 export { useCatalog } from "./hooks/useCatalog";
+export { useSalesMenu } from "./hooks/useSalesMenu";
 export { productGateway } from "./api/productGateway";
 export { packagingConfigGateway } from "./api/packagingConfigGateway";
 export type { PackagingConfigGateway } from "./api/packagingConfigGateway";

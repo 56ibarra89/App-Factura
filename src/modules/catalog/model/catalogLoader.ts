@@ -1,9 +1,9 @@
 import type { Category } from "./catalog.types";
 
 export function createCatalogLoader(
-  fetchCategories: (signal: AbortSignal) => Promise<Category[]>,
+  fetchCategories: (signal: AbortSignal, background: boolean) => Promise<Category[]>,
   canApply: () => boolean,
-  apply: (categories: Category[]) => void,
+  apply: (categories: Category[], background: boolean) => void,
   reportError: (error: unknown) => void,
 ) {
   let active = false;
@@ -18,14 +18,16 @@ export function createCatalogLoader(
       pending?.abort();
       pending = undefined;
     },
-    async load() {
+    async load(background = false) {
       if (!active || !canApply()) return;
+      // Una revisión de fondo nunca interrumpe la carga que pidió el usuario.
+      if (background && pending) return;
       pending?.abort();
       const controller = new AbortController();
       pending = controller;
       try {
-        const categories = await fetchCategories(controller.signal);
-        if (!controller.signal.aborted && canApply()) apply(categories);
+        const categories = await fetchCategories(controller.signal, background);
+        if (!controller.signal.aborted && canApply()) apply(categories, background);
       } catch (error: unknown) {
         if (!controller.signal.aborted && canApply()) reportError(error);
       } finally {

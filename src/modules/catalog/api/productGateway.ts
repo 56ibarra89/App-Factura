@@ -27,7 +27,7 @@ export interface CategoryExtraPayload {
 }
 
 export interface ProductGateway {
-  listCategories(signal?: AbortSignal): Promise<Category[]>;
+  listCategories(signal?: AbortSignal, includeMetrics?: boolean): Promise<Category[]>;
   createProduct(payload: ProductPayload): Promise<void>;
   updateProduct(id: string, payload: ProductPayload): Promise<void>;
   deleteProduct(id: string): Promise<void>;
@@ -40,8 +40,8 @@ export interface ProductGateway {
 }
 
 export const productGateway: ProductGateway = {
-  listCategories: (signal) =>
-    apiClient("/products/categories?includeProductExtras=false", {
+  listCategories: (signal, includeMetrics = true) =>
+    apiClient("/products/categories?includeProductExtras=false" + (includeMetrics ? "" : "&includeMetrics=false"), {
       signal,
       validateResponse: (value) => {
         if (!Array.isArray(value) || !value.every((category) =>
