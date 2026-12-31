@@ -9,10 +9,14 @@ import {
 
 export type ReportPeriodType = "today" | "yesterday" | "week" | "month" | "custom";
 
+/** Con qué se compara un solo día: el mismo día de la semana anterior o el día previo. */
+export type DayComparison = "sameWeekday" | "previousDay";
+
 export interface ReportSelection {
   type: ReportPeriodType;
   customStart: string;
   customEnd: string;
+  dayComparison: DayComparison;
 }
 
 export interface ReportRange {
@@ -39,6 +43,8 @@ export type ReportPeriodResult = { period: ReportPeriod } | { error: string };
 
 const DAY_MS = 86_400_000;
 
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 const lastDayOfMonth = (ymd: string): string => {
   const [year, month] = ymd.split("-").map(Number);
   return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
@@ -48,22 +54,44 @@ function describeDates(startYmd: string, endYmd: string): string {
   const start = parseBusinessDayStart(startYmd)!;
   if (startYmd === endYmd) {
     const text = formatBusinessDate(start, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-    return text.charAt(0).toUpperCase() + text.slice(1);
+    return capitalize(text);
   }
   const options = { day: "numeric", month: "short", year: "numeric" } as const;
   return `Del ${formatBusinessDate(start, options)} al ${formatBusinessDate(parseBusinessDayStart(endYmd)!, options)}`;
 }
 
+/** Nombra el día de comparación: «miércoles pasado», «ayer». */
+function describeDayComparison(type: "today" | "yesterday", comparison: DayComparison, dayYmd: string): string {
+  if (comparison === "previousDay") return type === "today" ? "ayer" : "día anterior";
+  const weekday = formatBusinessDate(parseBusinessDayStart(dayYmd)!, { weekday: "long" });
+  // Visto hoy, «el martes pasado» sería ayer mismo: el de la semana previa es el «anterior».
+  return `${weekday} ${type === "today" ? "pasado" : "anterior"}`;
+}
+
+/** Opciones para «Comparar con»; sólo un día suelto deja elegir. */
+export function getDayComparisonOptions(
+  type: ReportPeriodType,
+  now = new Date(),
+): { value: DayComparison; label: string }[] {
+  if (type !== "today" && type !== "yesterday") return [];
+  const today = getBusinessDateString(now);
+  const dayYmd = type === "today" ? today : shiftBusinessDateString(today, -1);
+  return (["sameWeekday", "previousDay"] as const).map((value) => ({
+    value,
+    label: capitalize(describeDayComparison(type, value, dayYmd)),
+  }));
+}
+
 /** Calcula las fechas del reporte y las del período con que se compara. */
 export function resolveReportPeriod(
-  { type, customStart, customEnd }: ReportSelection,
+  { type, customStart, customEnd, dayComparison }: ReportSelection,
   now = new Date(),
 ): ReportPeriodResult {
   const today = getBusinessDateString(now);
   let startYmd = today;
   let endYmd = today;
   let texts: Pick<ReportPeriod, "title" | "currentLegend" | "previousLegend" | "emptyMessage">;
-  let comparison = "ayer";
+  let comparison = "";
   let inProgressSuffix = "a esta altura";
 
   if (type === "today") {
@@ -71,16 +99,15 @@ export function resolveReportPeriod(
     texts = {
       title: "Ventas de hoy",
       currentLegend: "Hoy",
-      previousLegend: "Ayer",
+      previousLegend: "",
       emptyMessage: "Aún no hay ventas hoy.",
     };
   } else if (type === "yesterday") {
     startYmd = endYmd = shiftBusinessDateString(today, -1);
-    comparison = "el día anterior";
     texts = {
       title: "Ventas de ayer",
       currentLegend: "Ayer",
-      previousLegend: "Día anterior",
+      previousLegend: "",
       emptyMessage: "No hubo ventas ayer.",
     };
   } else if (type === "week") {
@@ -126,15 +153,22 @@ export function resolveReportPeriod(
   if (type === "custom") {
     comparison = days === 1 ? "el día anterior" : `los ${days} días anteriores`;
   }
+  const isSingleDay = type === "today" || type === "yesterday";
+  if (isSingleDay) {
+    const day = describeDayComparison(type, dayComparison, startYmd);
+    comparison = day === "ayer" ? day : `el ${day}`;
+    texts.previousLegend = capitalize(day);
+  }
   const base = { ...texts, range, dateLabel: describeDates(startYmd, endYmd), comparisonLabel: comparison };
   if (startYmd > today) return { period: base };
 
+  const shiftDays = isSingleDay && dayComparison === "sameWeekday" ? 7 : days;
   const previousStartYmd = type === "month"
     ? `${getPreviousBusinessMonthDateString(now).slice(0, 7)}-01`
-    : shiftBusinessDateString(startYmd, -days);
+    : shiftBusinessDateString(startYmd, -shiftDays);
   const previousEndYmd = type === "month"
     ? lastDayOfMonth(previousStartYmd)
-    : shiftBusinessDateString(endYmd, -days);
+    : shiftBusinessDateString(endYmd, -shiftDays);
   const previous = {
     start: parseBusinessDayStart(previousStartYmd)!,
     end: parseBusinessDayEnd(previousEndYmd)!,
@@ -144,7 +178,7 @@ export function resolveReportPeriod(
   // Un período en curso sólo es comparable hasta el mismo momento del anterior.
   const sameDayYmd = type === "month"
     ? getPreviousBusinessMonthDateString(now)
-    : shiftBusinessDateString(today, -days);
+    : shiftBusinessDateString(today, -shiftDays);
   const elapsedMs = now.getTime() - parseBusinessDayStart(today)!.getTime();
   return {
     period: {

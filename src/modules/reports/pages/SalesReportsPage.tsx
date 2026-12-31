@@ -6,6 +6,7 @@ import {
   CircularProgress,
   Grid,
   IconButton,
+  MenuItem,
   Stack,
   TextField,
   ToggleButton,
@@ -21,7 +22,8 @@ import { formatBusinessTime, getBusinessDateString } from "../../../shared/forma
 import { BackButton, PageHeader } from "../../../shared/ui";
 import { useSalesReport } from "../hooks/useSalesReport";
 import { createMoneyFormatter } from "../model/reportFigures";
-import type { ReportPeriodType } from "../model/reportPeriod";
+import { getDayComparisonOptions } from "../model/reportPeriod";
+import type { DayComparison, ReportPeriodType } from "../model/reportPeriod";
 import { PaymentMethodsCard } from "../ui/PaymentMethodsCard";
 import { SalesChannelsCard } from "../ui/SalesChannelsCard";
 import { SalesChart } from "../ui/SalesChart";
@@ -42,10 +44,17 @@ const printedThird = { "@media print": { width: "calc((100% - 48px) / 3)" } };
 
 const SalesReportsPage = () => {
   const [masked, setMasked] = useState(false);
+  const [dayComparison, setDayComparison] = useState<DayComparison>("sameWeekday");
   const [periodType, setPeriodType] = useState<ReportPeriodType>("today");
   const [customStart, setCustomStart] = useState(() => getBusinessDateString());
   const [customEnd, setCustomEnd] = useState(() => getBusinessDateString());
-  const { report, isLoading, error, refetch } = useSalesReport(periodType, customStart, customEnd);
+  const { report, isLoading, error, refetch } = useSalesReport(
+    periodType,
+    customStart,
+    customEnd,
+    dayComparison,
+  );
+  const comparisonOptions = getDayComparisonOptions(periodType);
   const money = useMemo(() => createMoneyFormatter(masked), [masked]);
 
   return (
@@ -122,6 +131,20 @@ const SalesReportsPage = () => {
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
+        {comparisonOptions.length > 0 && (
+          <TextField
+            select
+            size="small"
+            label="Comparar con"
+            value={dayComparison}
+            onChange={(e) => setDayComparison(e.target.value as DayComparison)}
+            sx={{ minWidth: 200 }}
+          >
+            {comparisonOptions.map(({ value, label }) => (
+              <MenuItem key={value} value={value}>{label}</MenuItem>
+            ))}
+          </TextField>
+        )}
         {periodType === "custom" && (
           <>
             <TextField

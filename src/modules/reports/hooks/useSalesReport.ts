@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { salesReportsGateway } from "../api/salesReportsGateway";
 import { resolveReportPeriod } from "../model/reportPeriod";
-import type { ReportPeriod, ReportPeriodType, ReportRange } from "../model/reportPeriod";
+import type { DayComparison, ReportPeriod, ReportPeriodType, ReportRange } from "../model/reportPeriod";
 import type { SalesReportData } from "../model/salesReport.types";
 
 export interface LoadedSalesReport {
@@ -18,6 +18,7 @@ export const useSalesReport = (
   type: ReportPeriodType,
   customStart: string,
   customEnd: string,
+  dayComparison: DayComparison,
 ) => {
   const [report, setReport] = useState<LoadedSalesReport | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -29,7 +30,7 @@ export const useSalesReport = (
     activeRequest.current = null;
     setError(null);
 
-    const resolved = resolveReportPeriod({ type, customStart, customEnd });
+    const resolved = resolveReportPeriod({ type, customStart, customEnd, dayComparison });
     if ("error" in resolved) {
       setReport(null);
       setIsLoading(false);
@@ -75,7 +76,7 @@ export const useSalesReport = (
     } finally {
       if (activeRequest.current === controller) setIsLoading(false);
     }
-  }, [type, customStart, customEnd]);
+  }, [type, customStart, customEnd, dayComparison]);
 
   useEffect(() => {
     setReport(null);
