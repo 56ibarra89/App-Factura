@@ -20,30 +20,29 @@ import {
   formatItemName,
 } from "../../../shared/format";
 import {
-  getOrderPaymentDetails,
   getPaymentDisplayName,
   statusColors,
   statusLabels,
 } from "../../orders";
+import { getRecordedPayments } from "../model/orderPayments";
 import type { OwnerOrderRecord } from "../model/ownerPortal.types";
+import type { MoneyFormatter } from "../model/reportFigures";
 
-interface OwnerOrderDetailDialogProps {
-  order: OwnerOrderRecord | null;
-  open: boolean;
+interface OrderDetailDialogProps {
+  order: OwnerOrderRecord;
+  money: MoneyFormatter;
   onClose: () => void;
   onDownloadPdf: (order: OwnerOrderRecord) => void;
   downloadingPdf: boolean;
 }
 
-export function OwnerOrderDetailDialog({
+export function OrderDetailDialog({
   order,
-  open,
+  money,
   onClose,
   onDownloadPdf,
   downloadingPdf,
-}: OwnerOrderDetailDialogProps) {
-  if (!order) return null;
-
+}: OrderDetailDialogProps) {
   const subTotal =
     order.subTotal ??
     order.items.reduce(
@@ -53,11 +52,11 @@ export function OwnerOrderDetailDialog({
     );
   const discountAmount = order.discountAmount ?? 0;
   const taxAmount = order.taxAmount ?? 0;
-  const paymentDetails = getOrderPaymentDetails(order);
+  const paymentDetails = getRecordedPayments(order);
   const cancelReason = order.cancellationReasonLabel || order.cancelReason;
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>
         <Box
           display="flex"
@@ -83,7 +82,7 @@ export function OwnerOrderDetailDialog({
         <Stack spacing={1.5}>
           <Box>
             <Typography variant="body2" color="text.secondary">
-              Fecha (America/Managua):{" "}
+              Fecha:{" "}
               <strong>
                 {formatBusinessDateTime(order.paidAt ?? order.timestamp)}
               </strong>
@@ -156,7 +155,7 @@ export function OwnerOrderDetailDialog({
                           {item.quantity}x {formatItemName(item.name, item.size)}
                         </Typography>
                         <Typography variant="body2" fontWeight={600}>
-                          C${lineTotal.toFixed(2)}
+                          {money(lineTotal)}
                         </Typography>
                       </Box>
                     }
@@ -183,7 +182,7 @@ export function OwnerOrderDetailDialog({
                           >
                             Extras:{" "}
                             {item.extras
-                              .map((e) => `${e.name} (+C$${e.price.toFixed(2)})`)
+                              .map((e) => `${e.name} (+${money(e.price)})`)
                               .join(", ")}
                           </Typography>
                         )}
@@ -193,8 +192,8 @@ export function OwnerOrderDetailDialog({
                             variant="caption"
                             color="success.main"
                           >
-                            Regalía: {item.giftQuantity} und (-C$
-                            {(item.price * (item.giftQuantity ?? 0)).toFixed(2)})
+                            Regalía: {item.giftQuantity} und (-
+                            {money(item.price * (item.giftQuantity ?? 0))})
                           </Typography>
                         )}
                         {item.note && (
@@ -219,7 +218,7 @@ export function OwnerOrderDetailDialog({
           <Stack spacing={0.5}>
             <Box display="flex" justifyContent="space-between">
               <Typography variant="body2">Subtotal:</Typography>
-              <Typography variant="body2">C${subTotal.toFixed(2)}</Typography>
+              <Typography variant="body2">{money(subTotal)}</Typography>
             </Box>
             {discountAmount > 0 && (
               <Box display="flex" justifyContent="space-between">
@@ -227,13 +226,13 @@ export function OwnerOrderDetailDialog({
                   Descuentos:
                 </Typography>
                 <Typography variant="body2" color="success.main">
-                  -C${discountAmount.toFixed(2)}
+                  -{money(discountAmount)}
                 </Typography>
               </Box>
             )}
             <Box display="flex" justifyContent="space-between">
               <Typography variant="body2">Impuestos:</Typography>
-              <Typography variant="body2">C${taxAmount.toFixed(2)}</Typography>
+              <Typography variant="body2">{money(taxAmount)}</Typography>
             </Box>
             <Box display="flex" justifyContent="space-between" pt={0.5}>
               <Typography variant="subtitle1" fontWeight={800}>
@@ -244,7 +243,7 @@ export function OwnerOrderDetailDialog({
                 fontWeight={800}
                 color="error.main"
               >
-                C${order.total.toFixed(2)}
+                {money(order.total)}
               </Typography>
             </Box>
           </Stack>
@@ -275,9 +274,9 @@ export function OwnerOrderDetailDialog({
                         {pay.reference ? ` · Ref: ${pay.reference}` : ""}
                       </Typography>
                       <Typography variant="body2" fontWeight={600}>
-                        C${pay.amount.toFixed(2)}
+                        {money(pay.amount)}
                         {currency === "USD" && pay.originalAmount !== undefined
-                          ? ` (US$${pay.originalAmount.toFixed(2)})`
+                          ? ` (${money(pay.originalAmount, "USD")})`
                           : ""}
                       </Typography>
                     </Box>

@@ -470,8 +470,11 @@ test("H11: AuthProvider, PrivateRoute y AdminRoute aplican semántica compatible
   );
 
   assert.match(authProviderContent, /required\.every/);
-  assert.match(privateRouteContent, /!hasPermission\(\.\.\.requiredPermissions\)/);
-  assert.match(adminRouteContent, /hasPermission\(\.\.\.requiredPermissions\)/);
+  // Sin pedirlo expresamente, exigen todos los permisos.
+  for (const content of [privateRouteContent, adminRouteContent]) {
+    assert.match(content, /matchAny = false/);
+    assert.match(content, /: hasPermission\(\.\.\.requiredPermissions\)/);
+  }
 });
 
 test("H12, H13, H14 y H15: invariantes de sincronización de órdenes, pagos e impresión", () => {
@@ -1895,26 +1898,9 @@ test("Entrega 3: ownerFreshnessDomain calcula rangos en Managua, frescura <= 60s
     "require",
     "exports",
     compile(
-      path.join(modulesRoot, "owner-portal/model/ownerFreshnessDomain.ts"),
+      path.join(modulesRoot, "reports/model/dataFreshness.ts"),
     ),
   )(() => formatExports, domainExports);
-
-  const range12m = domainExports.resolveOwnerDateRange(
-    "twelve_months",
-    "",
-    "",
-    new Date("2026-12-07T18:00:00.000Z"),
-  );
-  assert.equal(range12m.dateError, null);
-  assert.ok(range12m.startDate instanceof Date);
-  assert.ok(range12m.endDate instanceof Date);
-
-  const invalidRange = domainExports.resolveOwnerDateRange(
-    "custom",
-    "2024-01-01",
-    "2026-12-07",
-  );
-  assert.match(invalidRange.dateError, /366 días/);
 
   const upToDate = domainExports.describeOwnerFreshness({
     operationalMode: "read_only_query",
@@ -1936,20 +1922,10 @@ test("Entrega 3: ownerFreshnessDomain calcula rangos en Managua, frescura <= 60s
   assert.equal(upToDate.statusBadgeLabel, "Al día (<= 60s)");
   assert.equal(upToDate.modeBadgeLabel, "Consulta Remota (Solo Lectura)");
 
-  const usdEntry = {
-    currency: "USD",
-    originalAmount: 25,
-    baseAmountNio: 915,
-    transactionCount: 2,
-  };
-  assert.equal(
-    domainExports.formatCurrencyBreakdownPrimaryValue(usdEntry),
-    "US$25.00",
-  );
-  assert.match(
-    domainExports.formatCurrencyBreakdownSubtitle(usdEntry),
-    /Equiv\. C\$915\.00/,
-  );
+  // En el servidor local no hay nada que avisar; desde la nube, siempre.
+  assert.equal(domainExports.shouldSurfaceFreshness({ operationalMode: "local" }), false);
+  assert.equal(domainExports.shouldSurfaceFreshness({ operationalMode: "cloud_primary" }), true);
+  assert.equal(domainExports.shouldSurfaceFreshness(null), false);
   assert.equal(
     domainExports.shouldSurfaceCapacityWarning({
       alertLevel: "WARNING_70",
@@ -1958,10 +1934,10 @@ test("Entrega 3: ownerFreshnessDomain calcula rangos en Managua, frescura <= 60s
   );
 });
 
-test("Entrega 3: ownerPortalGateway valida contratos, descarga PDF bajo demanda y useOwnerPortal no ejecuta keep-alive periódico", async () => {
+test("Entrega 3: ownerPortalGateway valida contratos, descarga PDF bajo demanda y la lista de pedidos no ejecuta keep-alive periódico", async () => {
   const ts = await import("typescript");
   const gatewaySource = fs.readFileSync(
-    path.join(modulesRoot, "owner-portal/api/ownerPortalGateway.ts"),
+    path.join(modulesRoot, "reports/api/ownerPortalGateway.ts"),
     "utf8",
   );
   const calls = [];
@@ -1983,7 +1959,6 @@ test("Entrega 3: ownerPortalGateway valida contratos, descarga PDF bajo demanda 
           if (endpoint.startsWith("/owner/overview")) {
             return options.validateResponse({
               salesReport: { totalSales: 500 },
-              currencyTotals: [],
               orderStatusCounts: { total: 1 },
               freshness: { freshnessStatus: "UP_TO_DATE" },
             });
@@ -2047,7 +2022,7 @@ test("Entrega 3: ownerPortalGateway valida contratos, descarga PDF bajo demanda 
   assert.ok(pdf.byteLength > 0);
 
   const hookContent = fs.readFileSync(
-    path.join(modulesRoot, "owner-portal/hooks/useOwnerPortal.ts"),
+    path.join(modulesRoot, "reports/hooks/useReportOrders.ts"),
     "utf8",
   );
   assert.doesNotMatch(hookContent, /setInterval/);
@@ -2056,7 +2031,8 @@ test("Entrega 3: ownerPortalGateway valida contratos, descarga PDF bajo demanda 
     path.join(projectRoot, "src/app/router/index.tsx"),
   "utf8",
   );
-  assert.match(routerContent, /path="\/consulta-dueno"/);
+  // «Consulta del Dueño» vive en Reportes: la dirección anterior lleva allí.
+  assert.match(routerContent, /path="\/consulta-dueno"\s+element=\{<Navigate to="\/reporte" replace \/>\}/);
   assert.match(routerContent, /PERMISSIONS\.OWNER_READ/);
 });
 
@@ -3247,6 +3223,12 @@ test("Reporte de ventas: compara períodos equivalentes en hora de Nicaragua y o
   assert.equal(resolve("custom", "2026-12-31T02:00:00.000Z", "2027-01-05", "2027-01-06").period.previous, undefined);
   assert.match(resolve("custom", "2026-12-31T02:00:00.000Z", "2026-12-12", "2026-12-10").error, /no puede ser mayor/);
   assert.match(resolve("custom", "2026-12-31T02:00:00.000Z", "", "2026-12-10").error, /ambas fechas/);
+  assert.match(resolve("custom", "2026-12-31T02:00:00.000Z", "2024-01-01", "2026-12-10").error, /12 meses/);
+
+  const year = resolve("twelveMonths", night).period;
+  assert.deepEqual(iso(year.range), ["2026-01-01T06:00:00.000Z", "2026-12-31T05:59:59.999Z"]);
+  assert.equal(year.previous, undefined);
+  assert.equal(resolve("twelveMonths", "2027-03-15T18:00:00.000Z").period.range.start.toISOString(), "2026-04-01T06:00:00.000Z");
 
   const figures = load("modules/reports/model/reportFigures.ts", { "../../../shared/format": format });
   assert.deepEqual(figures.describeTrend(112, 100, "ayer"), { direction: "up", text: "12% más que ayer" });
@@ -3264,12 +3246,23 @@ test("Reporte de ventas: compara períodos equivalentes en hora de Nicaragua y o
   assert.deepEqual(figures.buildChartPoints(hours({}), hours({})), []);
   assert.equal(figures.findPeak(figures.buildChartPoints(hours({}), hours({ 11: 50 }))), undefined);
 
+  // Un año de días se muestra por mes, sin perder ventas.
+  const daily = Array.from({ length: 120 }, (_, day) => ({
+    time: `${String((day % 30) + 1).padStart(2, "0")} ${["sep", "oct", "nov", "dic"][Math.floor(day / 30)]} 2026`,
+    sales: 10,
+    ordersCount: 1,
+  }));
+  assert.deepEqual(
+    figures.buildChartPoints(daily, daily).map(({ label, sales, ordersCount, previousSales }) => [label, sales, ordersCount, previousSales]),
+    ["sep", "oct", "nov", "dic"].map((month) => [`${month} 2026`, 300, 30, undefined]),
+  );
+
   const hidden = figures.createMoneyFormatter(true);
   assert.doesNotMatch(hidden(18450) + hidden(10, "USD"), /\d/);
   assert.match(figures.createMoneyFormatter(false)(18450), /18,450\.00/);
   assert.equal(figures.createMoneyFormatter(false)(17.611, "USD"), "US$17.61");
   // Ningún componente del reporte escribe montos por su cuenta.
-  for (const file of fs.readdirSync(path.join(modulesRoot, "reports/ui")).filter((name) => name !== "StatCard.tsx")) {
+  for (const file of fs.readdirSync(path.join(modulesRoot, "reports/ui"))) {
     assert.doesNotMatch(fs.readFileSync(path.join(modulesRoot, "reports/ui", file), "utf8"), /toFixed\(2\)|formatCurrency/, file);
   }
 });
@@ -3311,8 +3304,10 @@ test("Reporte de ventas: las anulaciones llegan por motivo y su falla no oculta 
   let state = [];
   let effect;
   let cursor = 0;
+  const calls = [];
   const range = { start: new Date(0), end: new Date(1) };
   const sales = { totalSales: 100 };
+  const ownerSales = { totalSales: 100, source: "owner" };
   const { useSalesReport } = load("reports/hooks/useSalesReport.ts", {
     react: {
       useState: (initial) => {
@@ -3324,20 +3319,46 @@ test("Reporte de ventas: las anulaciones llegan por motivo y su falla no oculta 
       useCallback: (fn) => fn,
       useEffect: (fn) => { effect = fn; },
     },
-    "../../settings": { voidWastePolicyGateway: { loadMetrics: async () => { throw new Error("sin permiso"); } } },
-    "../api/salesReportsGateway": { salesReportsGateway: { getSalesReport: async () => sales } },
-    "../model/reportPeriod": { resolveReportPeriod: () => ({ period: { range } }) },
+    "../../settings": { voidWastePolicyGateway: { loadMetrics: async () => { calls.push("anulaciones"); throw new Error("sin permiso"); } } },
+    "../api/salesReportsGateway": { salesReportsGateway: { getSalesReport: async () => { calls.push("reportes"); return sales; } } },
+    "../api/ownerPortalGateway": { ownerPortalGateway: {
+      getOverview: async () => { calls.push("dueño"); return { salesReport: ownerSales, orderStatusCounts: { total: 3 }, freshness: {} }; },
+      getCapacity: async () => { throw new Error("sin medir"); },
+    } },
+    "../model/reportPeriod": { resolveReportPeriod: () => ({ period: { range, previous: range } }) },
   });
   const originalError = console.error;
   console.error = () => {};
-  try {
-    useSalesReport("today", "", "", "sameWeekday");
+  const run = async (access) => {
+    state = [];
+    cursor = 0;
+    calls.length = 0;
+    useSalesReport("today", "", "", "sameWeekday", access);
     effect();
     await new Promise((resolve) => setTimeout(resolve, 10));
+    return state[0];
+  };
+  try {
+    const onlyReports = await run({ canReadReports: true, canReadOrders: false });
+    assert.equal(onlyReports.data, sales);
+    assert.equal(onlyReports.cancellations, undefined);
+    assert.equal(onlyReports.overview, undefined);
+    assert.equal(state[2], null);
+    assert.deepEqual(calls, ["reportes", "reportes", "anulaciones"]);
+
+    // Con ambos permisos, el período actual llega una sola vez, junto al conteo de pedidos.
+    const both = await run({ canReadReports: true, canReadOrders: true });
+    assert.equal(both.data, ownerSales);
+    assert.equal(both.overview.orderStatusCounts.total, 3);
+    assert.deepEqual([...calls].sort(), ["anulaciones", "dueño", "reportes"]);
+
+    // El dueño de sólo consulta nunca toca lo que el servidor le niega.
+    const owner = await run({ canReadReports: false, canReadOrders: true });
+    assert.equal(owner.data, ownerSales);
+    assert.equal(owner.previous, ownerSales);
+    assert.deepEqual(calls, ["dueño", "dueño"]);
+    assert.equal(state[2], null);
   } finally {
     console.error = originalError;
   }
-  assert.equal(state[0].data, sales);
-  assert.equal(state[0].cancellations, undefined);
-  assert.equal(state[2], null);
 });

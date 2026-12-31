@@ -3,7 +3,6 @@ import { BUSINESS_TIMEZONE_OFFSET_MINUTES } from "../../../shared/format";
 import { mapBackendOrderToFrontend } from "../../orders";
 import type {
   OwnerCapacitySummary,
-  OwnerOrderRecord,
   OwnerOrdersPage,
   OwnerOrdersQuery,
   OwnerOverviewData,
@@ -17,7 +16,6 @@ export function validateOwnerOverviewResponse(raw: unknown): OwnerOverviewData {
   if (
     !isRecord(raw) ||
     !isRecord(raw.salesReport) ||
-    !Array.isArray(raw.currencyTotals) ||
     !isRecord(raw.orderStatusCounts) ||
     !isRecord(raw.freshness)
   ) {
@@ -92,7 +90,6 @@ export interface OwnerPortalGateway {
     query: OwnerOrdersQuery,
     signal?: AbortSignal,
   ): Promise<OwnerOrdersPage>;
-  getOrderDetail(orderId: string): Promise<OwnerOrderRecord>;
   getCapacity(signal?: AbortSignal): Promise<OwnerCapacitySummary>;
   downloadInvoicePdf(
     orderId: string,
@@ -138,16 +135,6 @@ export const ownerPortalGateway: OwnerPortalGateway = {
       trackUserActivity: true,
       validateResponse: validateOwnerOrdersResponse,
     });
-  },
-
-  async getOrderDetail(orderId) {
-    const raw = await apiClient(
-      `/owner/orders/${encodeURIComponent(orderId)}`,
-      {
-        trackUserActivity: true,
-      },
-    );
-    return mapBackendOrderToFrontend(raw);
   },
 
   getCapacity(signal) {

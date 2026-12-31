@@ -8,6 +8,8 @@ import {
   IconButton,
   MenuItem,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
@@ -20,12 +22,15 @@ import VisibilityIcon from "@mui/icons-material/Visibility";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 import { formatBusinessTime, getBusinessDateString } from "../../../shared/format";
 import { BackButton, PageHeader } from "../../../shared/ui";
+import { PERMISSIONS, useAuth } from "../../auth";
 import { useSalesReport } from "../hooks/useSalesReport";
 import { createMoneyFormatter } from "../model/reportFigures";
 import { getDayComparisonOptions } from "../model/reportPeriod";
 import type { DayComparison, ReportPeriodType } from "../model/reportPeriod";
 import { CancellationsCard } from "../ui/CancellationsCard";
+import { DataFreshnessBanner } from "../ui/DataFreshnessBanner";
 import { PaymentMethodsCard } from "../ui/PaymentMethodsCard";
+import { ReportOrdersPanel } from "../ui/ReportOrdersPanel";
 import { SalesChannelsCard } from "../ui/SalesChannelsCard";
 import { SalesChart } from "../ui/SalesChart";
 import { SalesSummaryCard } from "../ui/SalesSummaryCard";
@@ -36,6 +41,7 @@ const PERIODS: { value: ReportPeriodType; label: string }[] = [
   { value: "yesterday", label: "Ayer" },
   { value: "week", label: "Semana" },
   { value: "month", label: "Mes" },
+  { value: "twelveMonths", label: "12 meses" },
   { value: "custom", label: "Fechas" },
 ];
 
@@ -44,16 +50,21 @@ const hiddenOnPrint = { "@media print": { display: "none" } };
 const printedThird = { "@media print": { width: "calc((100% - 48px) / 3)" } };
 
 const SalesReportsPage = () => {
+  const { hasPermission } = useAuth();
+  const canReadReports = hasPermission(PERMISSIONS.REPORTS_READ);
+  const canReadOrders = hasPermission(PERMISSIONS.OWNER_READ);
+  const [tab, setTab] = useState<"summary" | "orders">("summary");
   const [masked, setMasked] = useState(false);
   const [dayComparison, setDayComparison] = useState<DayComparison>("sameWeekday");
   const [periodType, setPeriodType] = useState<ReportPeriodType>("today");
   const [customStart, setCustomStart] = useState(() => getBusinessDateString());
   const [customEnd, setCustomEnd] = useState(() => getBusinessDateString());
-  const { report, isLoading, error, refetch } = useSalesReport(
+  const { period, report, isLoading, error, refetch } = useSalesReport(
     periodType,
     customStart,
     customEnd,
     dayComparison,
+    { canReadReports, canReadOrders },
   );
   const comparisonOptions = getDayComparisonOptions(periodType);
   const money = useMemo(() => createMoneyFormatter(masked), [masked]);
@@ -84,8 +95,8 @@ const SalesReportsPage = () => {
       }}
     >
       <PageHeader
-        title={report?.period.title ?? "Reporte de ventas"}
-        subtitle={report && `${report.period.dateLabel} · Actualizado ${formatBusinessTime(report.updatedAt)}`}
+        title={period?.title ?? "Reporte de ventas"}
+        subtitle={period && `${period.dateLabel}${report ? ` · Actualizado ${formatBusinessTime(report.updatedAt)}` : ""}`}
         startContent={<Box sx={hiddenOnPrint}><BackButton to="/home" /></Box>}
         actions={
           <Stack direction="row" spacing={1} sx={hiddenOnPrint}>
@@ -105,16 +116,31 @@ const SalesReportsPage = () => {
                 {masked ? <VisibilityIcon /> : <VisibilityOffIcon />}
               </IconButton>
             </Tooltip>
-            <Tooltip title="Imprimir reporte">
-              <span>
-                <IconButton color="primary" aria-label="Imprimir reporte" disabled={!report} onClick={() => window.print()}>
-                  <LocalPrintshopIcon />
-                </IconButton>
-              </span>
-            </Tooltip>
+            {tab === "summary" && (
+              <Tooltip title="Imprimir reporte">
+                <span>
+                  <IconButton color="primary" aria-label="Imprimir reporte" disabled={!report} onClick={() => window.print()}>
+                    <LocalPrintshopIcon />
+                  </IconButton>
+                </span>
+              </Tooltip>
+            )}
           </Stack>
         }
       />
+
+      <Box sx={hiddenOnPrint}>
+        <DataFreshnessBanner
+          freshness={report?.overview?.freshness ?? null}
+          capacity={report?.capacity ?? null}
+        />
+        {canReadOrders && (
+          <Tabs value={tab} onChange={(_, value: "summary" | "orders") => setTab(value)} sx={{ mb: 3 }}>
+            <Tab value="summary" label="Resumen" sx={{ textTransform: "none", fontWeight: 600 }} />
+            <Tab value="orders" label="Pedidos y facturas" sx={{ textTransform: "none", fontWeight: 600 }} />
+          </Tabs>
+        )}
+      </Box>
 
       <Stack direction="row" flexWrap="wrap" gap={2} alignItems="center" sx={{ mb: 3, ...hiddenOnPrint }}>
         <ToggleButtonGroup
@@ -124,15 +150,15 @@ const SalesReportsPage = () => {
           aria-label="Período del reporte"
           value={periodType}
           onChange={(_, value: ReportPeriodType | null) => value && setPeriodType(value)}
-          sx={{ bgcolor: "background.paper" }}
+          sx={{ bgcolor: "background.paper", maxWidth: "100%", overflowX: "auto" }}
         >
           {PERIODS.map(({ value, label }) => (
-            <ToggleButton key={value} value={value} sx={{ px: { xs: 1.75, sm: 2.5 }, textTransform: "none", fontWeight: 600 }}>
+            <ToggleButton key={value} value={value} sx={{ px: { xs: 1, sm: 2.5 }, textTransform: "none", fontWeight: 600, whiteSpace: "nowrap", flexShrink: 0 }}>
               {label}
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
-        {comparisonOptions.length > 0 && (
+        {tab === "summary" && comparisonOptions.length > 0 && (
           <TextField
             select
             size="small"
@@ -179,7 +205,16 @@ const SalesReportsPage = () => {
         </Alert>
       )}
 
-      {report ? (
+      {tab === "orders" ? (
+        period && (
+          <ReportOrdersPanel
+            range={period.range}
+            statusCounts={report?.overview?.orderStatusCounts}
+            money={money}
+            masked={masked}
+          />
+        )
+      ) : report ? (
         <Grid container spacing={3}>
           <Grid size={12}>
             <SalesSummaryCard report={report} money={money} />
@@ -203,9 +238,11 @@ const SalesReportsPage = () => {
           <Grid size={{ xs: 12, lg: 4 }} sx={printedThird}>
             <TopProductsList products={report.data.topProducts} money={money} />
           </Grid>
-          <Grid size={12}>
-            <CancellationsCard metrics={report.cancellations} money={money} />
-          </Grid>
+          {canReadReports && (
+            <Grid size={12}>
+              <CancellationsCard metrics={report.cancellations} money={money} />
+            </Grid>
+          )}
         </Grid>
       ) : isLoading ? (
         <Stack flex={1} alignItems="center" justifyContent="center" spacing={2}>
