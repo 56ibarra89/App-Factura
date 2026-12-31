@@ -1,3 +1,5 @@
+import type { AuditChange, SystemLog } from "../model/audit.types";
+
 export interface ParsedLogDetails {
   isJson: boolean;
   raw: string;
@@ -168,6 +170,38 @@ export function getActionMetadata(action: string): ActionMetadata {
     category: "Actividad",
     iconName: "EventNote",
   };
+}
+
+const CATALOG_LABELS: Record<string, Record<string, string>> = {
+  photo: { PUT: "Foto de Producto Cambiada", DELETE: "Foto de Producto Quitada" },
+  extras: { POST: "Extra Creado", PATCH: "Extra Actualizado", DELETE: "Extra Eliminado" },
+  categories: { POST: "Categoría Creada", PATCH: "Categoría Actualizada", DELETE: "Categoría Eliminada" },
+  products: { POST: "Producto Creado", PATCH: "Producto Actualizado", DELETE: "Producto Eliminado" },
+};
+
+const CATALOG_STYLES: Record<string, Pick<ActionMetadata, "color" | "iconName">> = {
+  POST: { color: "success", iconName: "AddCircle" },
+  PUT: { color: "warning", iconName: "Edit" },
+  PATCH: { color: "warning", iconName: "Edit" },
+  DELETE: { color: "error", iconName: "Delete" },
+};
+
+/** Los registros automáticos del catálogo comparten acción: la ruta dice qué se tocó. */
+export function getLogMetadata(log: SystemLog): ActionMetadata {
+  const method = log.httpMethod ?? "";
+  if (log.module === "products") {
+    const segments = (log.route ?? "").split("/");
+    const kind = ["photo", "extras", "categories"].find((name) => segments.includes(name)) ?? "products";
+    const label = CATALOG_LABELS[kind][method];
+    if (label) return { label, category: "Catálogo", ...CATALOG_STYLES[method] };
+  }
+  return getActionMetadata(log.action);
+}
+
+export function getLogChanges(log: SystemLog): AuditChange[] {
+  const changes = (log.metadata as { changes?: unknown } | null | undefined)?.changes;
+  if (!Array.isArray(changes)) return [];
+  return changes.filter((change): change is AuditChange => typeof change?.field === "string");
 }
 
 export function parseLogDetails(details?: string): ParsedLogDetails {

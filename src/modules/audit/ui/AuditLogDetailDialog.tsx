@@ -26,7 +26,8 @@ import PaymentIcon from "@mui/icons-material/Payment";
 import LocalOfferIcon from "@mui/icons-material/LocalOffer";
 import { formatBusinessDateTime } from "../../../shared/format";
 import type { SystemLog } from "../model/audit.types";
-import { getActionMetadata, parseLogDetails } from "../utils/logFormatter";
+import { getLogChanges, getLogMetadata, parseLogDetails } from "../utils/logFormatter";
+import { AuditChangesTable } from "./AuditChangesTable";
 import { formatCurrency } from "../../../shared/format";
 
 interface AuditLogDetailDialogProps {
@@ -74,7 +75,7 @@ export const AuditLogDetailDialog: React.FC<AuditLogDetailDialogProps> = ({
 
   if (!log) return null;
 
-  const meta = getActionMetadata(log.action);
+  const meta = getLogMetadata(log);
   const parsed = parseLogDetails(log.details);
   const isError = log.level.toUpperCase() === "ERROR";
   const isWarn = log.level.toUpperCase() === "WARN";
@@ -230,6 +231,8 @@ export const AuditLogDetailDialog: React.FC<AuditLogDetailDialogProps> = ({
             </Grid>
           </Grid>
         </Paper>
+
+        <AuditChangesTable changes={getLogChanges(log)} />
 
         {isAutomatic && (
           <Paper variant="outlined" sx={{ p: 2, mb: 3, borderRadius: 2 }}>

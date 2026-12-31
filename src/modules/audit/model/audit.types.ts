@@ -27,6 +27,15 @@ export interface SystemLog {
   metadata?: unknown;
 }
 
+/** Un dato del catálogo antes y después, en texto. Lo prepara el servidor. */
+export interface AuditChange {
+  field: string;
+  before: string | null;
+  after: string | null;
+}
+
+export type AuditDatePreset = "today" | "yesterday" | "7days" | "month" | "all";
+
 export interface AuditFiltersState {
   search: string;
   user: string;

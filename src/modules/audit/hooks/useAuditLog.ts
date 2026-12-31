@@ -1,19 +1,22 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   formatBusinessCsvTimestamp,
   getBusinessDateString,
-  getBusinessMonthStartString,
   parseBusinessDayEnd,
   parseBusinessDayStart,
-  shiftBusinessDateString,
 } from "../../../shared/format";
 import { logService } from "../api/logService";
 import type {
   SystemLog,
+  AuditDatePreset,
   AuditFiltersState,
   AuditStats,
 } from "../model/audit.types";
-import { getActionMetadata } from "../utils/logFormatter";
+import { getDatePresetRange } from "../utils/datePresets";
+import { getLogMetadata } from "../utils/logFormatter";
+
+// Máximo que acepta el servidor por consulta.
+const MAX_LOGS = 1000;
 
 const INITIAL_FILTERS: AuditFiltersState = {
   search: "",
@@ -130,15 +133,18 @@ export function useAuditLog() {
   const [selectedLog, setSelectedLog] = useState<SystemLog | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
 
+  const { startDate, endDate } = filters;
+  const lastRequest = useRef(0);
+
+  // Las fechas se buscan en el servidor para alcanzar también eventos antiguos.
   const refresh = useCallback(async () => {
+    const request = ++lastRequest.current;
     setLoading(true);
-    try {
-      const data = await logService.getLogs(500);
-      setLogs(data);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    const data = await logService.getLogs({ limit: MAX_LOGS, startDate, endDate });
+    if (request !== lastRequest.current) return;
+    setLogs(data);
+    setLoading(false);
+  }, [startDate, endDate]);
 
   useEffect(() => {
     void refresh();
@@ -158,38 +164,9 @@ export function useAuditLog() {
     setFilters(INITIAL_FILTERS);
   }, []);
 
-  const setDatePreset = useCallback(
-    (preset: "today" | "yesterday" | "7days" | "month" | "all") => {
-      const todayStr = getBusinessDateString(new Date());
-      if (preset === "today") {
-        setFilters((prev) => ({
-          ...prev,
-          startDate: todayStr,
-          endDate: todayStr,
-        }));
-      } else if (preset === "yesterday") {
-        const yStr = shiftBusinessDateString(todayStr, -1);
-        setFilters((prev) => ({ ...prev, startDate: yStr, endDate: yStr }));
-      } else if (preset === "7days") {
-        const sevenDaysAgo = shiftBusinessDateString(todayStr, -7);
-        setFilters((prev) => ({
-          ...prev,
-          startDate: sevenDaysAgo,
-          endDate: todayStr,
-        }));
-      } else if (preset === "month") {
-        const firstDay = getBusinessMonthStartString();
-        setFilters((prev) => ({
-          ...prev,
-          startDate: firstDay,
-          endDate: todayStr,
-        }));
-      } else if (preset === "all") {
-        setFilters((prev) => ({ ...prev, startDate: "", endDate: "" }));
-      }
-    },
-    [],
-  );
+  const setDatePreset = useCallback((preset: AuditDatePreset) => {
+    setFilters((prev) => ({ ...prev, ...getDatePresetRange(preset) }));
+  }, []);
 
   const availableUsers = useMemo(() => {
     const usersSet = new Set<string>();
@@ -229,7 +206,7 @@ export function useAuditLog() {
           log.route,
           log.requestId,
         ].some((value) => value?.toLowerCase().includes(searchLower));
-        const meta = getActionMetadata(log.action);
+        const meta = getLogMetadata(log);
         const metaMatch =
           meta.label.toLowerCase().includes(searchLower) ||
           meta.category.toLowerCase().includes(searchLower);
@@ -271,7 +248,7 @@ export function useAuditLog() {
 
       // 5. Filtro de Categoría
       if (filters.category !== "ALL") {
-        const meta = getActionMetadata(log.action);
+        const meta = getLogMetadata(log);
         if (meta.category !== filters.category) {
           return false;
         }
@@ -366,6 +343,7 @@ export function useAuditLog() {
     logs: filteredLogs,
     rawLogs: logs,
     totalCount: logs.length,
+    truncated: logs.length >= MAX_LOGS,
     filteredCount: filteredLogs.length,
     loading,
     refresh,

@@ -13,7 +13,8 @@ import {
 import SearchIcon from "@mui/icons-material/Search";
 import FilterAltOffIcon from "@mui/icons-material/FilterAltOff";
 import ClearIcon from "@mui/icons-material/Clear";
-import type { AuditFiltersState } from "../model/audit.types";
+import type { AuditDatePreset, AuditFiltersState } from "../model/audit.types";
+import { getActiveDatePreset } from "../utils/datePresets";
 
 interface AuditLogFiltersProps {
   filters: AuditFiltersState;
@@ -22,13 +23,13 @@ interface AuditLogFiltersProps {
     value: AuditFiltersState[K],
   ) => void;
   onResetFilters: () => void;
-  onDatePreset?: (
-    preset: "today" | "yesterday" | "7days" | "month" | "all",
-  ) => void;
+  onDatePreset?: (preset: AuditDatePreset) => void;
   availableUsers: string[];
   availableModules: string[];
   totalFiltered: number;
   totalLogs: number;
+  /** Hay más eventos que los cargados para las fechas elegidas. */
+  truncated: boolean;
 }
 
 const ROLES = [
@@ -60,6 +61,14 @@ const CATEGORIES = [
   { value: "Sistema", label: "Sistema / Crashes" },
 ];
 
+const DATE_PRESETS: { value: AuditDatePreset; label: string }[] = [
+  { value: "today", label: "Hoy" },
+  { value: "yesterday", label: "Ayer" },
+  { value: "7days", label: "Últimos 7 días" },
+  { value: "month", label: "Este Mes" },
+  { value: "all", label: "Todas las fechas" },
+];
+
 export const AuditLogFilters: React.FC<AuditLogFiltersProps> = ({
   filters,
   onFilterChange,
@@ -69,6 +78,7 @@ export const AuditLogFilters: React.FC<AuditLogFiltersProps> = ({
   availableModules,
   totalFiltered,
   totalLogs,
+  truncated,
 }) => {
   const isFiltered =
     Boolean(filters.search.trim()) ||
@@ -80,6 +90,8 @@ export const AuditLogFilters: React.FC<AuditLogFiltersProps> = ({
     filters.result !== "ALL" ||
     Boolean(filters.startDate) ||
     Boolean(filters.endDate);
+
+  const activePreset = getActiveDatePreset(filters);
 
   return (
     <Paper
@@ -294,6 +306,7 @@ export const AuditLogFilters: React.FC<AuditLogFiltersProps> = ({
         >
           <Typography variant="body2" color="text.secondary" fontWeight={500}>
             Mostrando <b>{totalFiltered}</b> de <b>{totalLogs}</b> eventos
+            {truncated && " (los más recientes; elige fechas para ver anteriores)"}
           </Typography>
         </Box>
       </Box>
@@ -314,47 +327,22 @@ export const AuditLogFilters: React.FC<AuditLogFiltersProps> = ({
         <Typography variant="caption" color="text.secondary" fontWeight={700}>
           Atajos de Fecha:
         </Typography>
-        <Chip
-          label="Hoy"
-          size="small"
-          clickable
-          variant="outlined"
-          color="primary"
-          onClick={() => onDatePreset?.("today")}
-          sx={{ fontWeight: 700, fontSize: "0.72rem" }}
-        />
-        <Chip
-          label="Ayer"
-          size="small"
-          clickable
-          variant="outlined"
-          onClick={() => onDatePreset?.("yesterday")}
-          sx={{ fontWeight: 600, fontSize: "0.72rem" }}
-        />
-        <Chip
-          label="Últimos 7 días"
-          size="small"
-          clickable
-          variant="outlined"
-          onClick={() => onDatePreset?.("7days")}
-          sx={{ fontWeight: 600, fontSize: "0.72rem" }}
-        />
-        <Chip
-          label="Este Mes"
-          size="small"
-          clickable
-          variant="outlined"
-          onClick={() => onDatePreset?.("month")}
-          sx={{ fontWeight: 600, fontSize: "0.72rem" }}
-        />
-        <Chip
-          label="Todas las fechas"
-          size="small"
-          clickable
-          variant="outlined"
-          onClick={() => onDatePreset?.("all")}
-          sx={{ fontWeight: 600, fontSize: "0.72rem" }}
-        />
+        {DATE_PRESETS.map(({ value, label }) => {
+          const active = value === activePreset;
+          return (
+            <Chip
+              key={value}
+              label={label}
+              size="small"
+              clickable
+              variant="outlined"
+              color={active ? "primary" : "default"}
+              aria-pressed={active}
+              onClick={() => onDatePreset?.(value)}
+              sx={{ fontWeight: active ? 700 : 600, fontSize: "0.72rem" }}
+            />
+          );
+        })}
       </Box>
     </Paper>
   );
